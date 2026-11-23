@@ -407,8 +407,9 @@ Notes:
 - The configuration and the high scores are stored in the browser (IndexedDB), in the
   `/libsdl` directory of the virtual file system. They are saved when the options or the
   high scores change.
-- Browsers only allow sounds to play after the user interacts with the page, so the first
-  sounds may be lost until a key is pressed or the page is clicked.
+- Browsers only allow sounds to play after the user interacts with the page, so the page
+  waits for a click, a tap or a key press before it starts the program. Otherwise the
+  sounds of the splash screen would be lost.
 - The page template is in `emscripten/shell.html`.
 
 ## iOS
