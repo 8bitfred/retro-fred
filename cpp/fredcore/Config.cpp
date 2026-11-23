@@ -4,6 +4,9 @@
 #include <fstream>
 #include <charconv>
 #include "build_config.hpp"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 namespace {
     const char *usage =
@@ -93,6 +96,9 @@ Config::Config(int argc, char *argv[])
 #ifdef __EMSCRIPTEN__
     // A web page cannot exit: the page stays open when the program ends
     quit_option = false;
+    // Use the virtual controller if the device has a touch screen
+    if (EM_ASM_INT({ return navigator.maxTouchPoints > 0 ? 1 : 0; }))
+        virtual_controller = true;
 #endif
 #ifdef RETRO_FRED_IOS
     virtual_controller = true;
