@@ -19,6 +19,10 @@ public:
     virtual std::uint32_t getTicks() const = 0;
     virtual std::string getPrefPath(std::string const &org, std::string const &app) const = 0;
     virtual std::pair<int, int> getDisplayResolution() const = 0;
+    // Called after writing files in the preferences path. Platforms where those files
+    // are not stored directly on disk (for example, a web browser) use it to make them
+    // persistent. Does nothing by default.
+    virtual void persistFiles() const {}
 
     virtual std::unique_ptr<Renderer> createWindowAndRenderer(int width, int height,
                                                                WindowFlags flags) = 0;

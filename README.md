@@ -328,6 +328,89 @@ not run if you transfer them to a different machine. To be able to run in a diff
 machine you need to copy the .app directory to a separate directory, then use `xattr -c
 Retro-Fred.app` to clear the attributes, which should allow the executable to run.
 
+## Web (Emscripten)
+
+The game can be compiled to WebAssembly and run in a web browser. The build produces a
+page (`retro-fred.html`) together with `retro-fred.js`, `retro-fred.wasm` and
+`retro-fred.data` (the sprites and sounds).
+
+Install the Emscripten SDK (version 7.0.1 was used at the time of writing) and activate it
+in the current shell:
+
+```
+    git clone https://github.com/emscripten-core/emsdk.git
+    cd emsdk
+    ./emsdk install latest
+    ./emsdk activate latest
+    source ./emsdk_env.sh
+```
+
+Then build SDL3, SDL3_image and SDL3_mixer with `emcmake`. Emscripten only builds static
+libraries. The game only uses PNG images and WAV sounds, which the libraries decode with
+their built-in code, so all the optional codecs can be disabled:
+
+```
+    emcmake cmake -S <SDL3_SOURCE> -B build-sdl3-web -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=<SDL3_WEB_PREFIX> -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+        -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+    cmake --build build-sdl3-web
+    cmake --install build-sdl3-web
+
+    emcmake cmake -S <SDL3_IMAGE_SOURCE> -B build-sdl3_image-web -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=<SDL3_IMAGE_WEB_PREFIX> \
+        -DCMAKE_PREFIX_PATH=<SDL3_WEB_PREFIX> -DCMAKE_FIND_ROOT_PATH=<SDL3_WEB_PREFIX> \
+        -DBUILD_SHARED_LIBS=OFF -DSDLIMAGE_VENDORED=OFF -DSDLIMAGE_STRICT=OFF \
+        -DSDLIMAGE_PNG_LIBPNG=OFF -DSDLIMAGE_AVIF=OFF -DSDLIMAGE_TIF=OFF \
+        -DSDLIMAGE_WEBP=OFF -DSDLIMAGE_JXL=OFF -DSDLIMAGE_SAMPLES=OFF -DSDLIMAGE_TESTS=OFF
+    cmake --build build-sdl3_image-web
+    cmake --install build-sdl3_image-web
+
+    emcmake cmake -S <SDL3_MIXER_SOURCE> -B build-sdl3_mixer-web -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=<SDL3_MIXER_WEB_PREFIX> \
+        -DCMAKE_PREFIX_PATH=<SDL3_WEB_PREFIX> -DCMAKE_FIND_ROOT_PATH=<SDL3_WEB_PREFIX> \
+        -DBUILD_SHARED_LIBS=OFF -DSDLMIXER_VENDORED=OFF -DSDLMIXER_EXAMPLES=OFF \
+        -DSDLMIXER_TESTS=OFF -DSDLMIXER_OPUS=OFF -DSDLMIXER_MOD=OFF -DSDLMIXER_MIDI=OFF \
+        -DSDLMIXER_GME=OFF -DSDLMIXER_MP3=OFF -DSDLMIXER_FLAC=OFF \
+        -DSDLMIXER_VORBIS_STB=OFF -DSDLMIXER_VORBIS_VORBISFILE=OFF -DSDLMIXER_WAVPACK=OFF
+    cmake --build build-sdl3_mixer-web
+    cmake --install build-sdl3_mixer-web
+```
+
+Finally build the game. `CMAKE_FIND_ROOT_PATH` must list the three installation prefixes,
+because the Emscripten toolchain only searches for libraries in that path:
+
+```
+    emcmake cmake -S . -B build/web -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_PREFIX_PATH="<SDL3_WEB_PREFIX>;<SDL3_IMAGE_WEB_PREFIX>;<SDL3_MIXER_WEB_PREFIX>" \
+        -DCMAKE_FIND_ROOT_PATH="<SDL3_WEB_PREFIX>;<SDL3_IMAGE_WEB_PREFIX>;<SDL3_MIXER_WEB_PREFIX>"
+    cmake --build build/web
+```
+
+The result is in `build/web/cpp`. Browsers do not load WebAssembly from `file://` URLs,
+so serve the directory with a web server and open the page in a browser:
+
+```
+    cd build/web/cpp
+    python3 -m http.server 8000
+    # open http://localhost:8000/retro-fred.html
+```
+
+`cmake --install build/web --prefix <DIR>` copies the four files to `<DIR>`, ready to be
+published on a web site.
+
+Notes:
+
+- The main loop blocks while it waits for events, so the program is linked with
+  `-sASYNCIFY`, which lets it yield to the browser.
+- The sprites and sounds are packed into `retro-fred.data` and mounted as the `/sprites` and
+  `/sounds` directories of a virtual file system.
+- The configuration and the high scores are stored in the browser (IndexedDB), in the
+  `/libsdl` directory of the virtual file system. They are saved when the options or the
+  high scores change.
+- Browsers only allow sounds to play after the user interacts with the page, so the first
+  sounds may be lost until a key is pressed or the page is clicked.
+- The page template is in `emscripten/shell.html`.
+
 ## iOS
 
 For iOS we mostly followed the instructions from this post:

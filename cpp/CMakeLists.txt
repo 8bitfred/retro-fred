@@ -40,17 +40,43 @@ else()
     add_executable(retro-fred main.cpp)
     target_link_libraries(retro-fred fredgame fredcore sdlbackend)
 
-    add_executable(autofred autofred.cpp)
-    target_link_libraries(autofred fredgame fredcore sdlbackend)
+    if(EMSCRIPTEN)
+        # The game runs in a web page: the main loop blocks waiting for events, so ASYNCIFY
+        # lets it yield to the browser. The sprites and sounds are packed into a virtual
+        # file system that is mounted at the root, where the game looks for them.
+        # The saved files (configuration, high scores) are stored in the browser by
+        # IDBFS (see SdlPlatform.cpp).
+        set_target_properties(retro-fred PROPERTIES SUFFIX ".html")
+        target_link_options(retro-fred PRIVATE
+            -sASYNCIFY
+            -sALLOW_MEMORY_GROWTH=1
+            -sINITIAL_MEMORY=64MB
+            -sEXIT_RUNTIME=1
+            -lidbfs.js
+            "--preload-file=${CMAKE_BINARY_DIR}/sprites@/sprites"
+            "--preload-file=${CMAKE_BINARY_DIR}/sounds@/sounds"
+            "--shell-file=${CMAKE_SOURCE_DIR}/emscripten/shell.html")
+        set_property(TARGET retro-fred APPEND PROPERTY LINK_DEPENDS
+            "${CMAKE_SOURCE_DIR}/emscripten/shell.html")
+        install(FILES
+                $<TARGET_FILE_DIR:retro-fred>/retro-fred.html
+                $<TARGET_FILE_DIR:retro-fred>/retro-fred.js
+                $<TARGET_FILE_DIR:retro-fred>/retro-fred.wasm
+                $<TARGET_FILE_DIR:retro-fred>/retro-fred.data
+                DESTINATION .)
+    else()
+        add_executable(autofred autofred.cpp)
+        target_link_libraries(autofred fredgame fredcore sdlbackend)
 
-    add_executable(sandbox
-                   sandbox.cpp
-                   Signal.hpp)
-    target_link_libraries(sandbox fredcore sdlbackend)
+        add_executable(sandbox
+                       sandbox.cpp
+                       Signal.hpp)
+        target_link_libraries(sandbox fredcore sdlbackend)
 
-    install(TARGETS
-            retro-fred
-            RUNTIME DESTINATION .)
+        install(TARGETS
+                retro-fred
+                RUNTIME DESTINATION .)
+    endif()
 endif()
 
 if(WIN32)

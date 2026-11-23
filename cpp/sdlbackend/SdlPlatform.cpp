@@ -2,6 +2,9 @@
 #include "SdlRenderer.hpp"
 #include "SdlAudioDevice.hpp"
 #include "SdlEventSource.hpp"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 namespace
 {
@@ -31,6 +34,16 @@ std::string SdlPlatform::getPrefPath(std::string const &org, std::string const &
     std::string pref_path_str(pref_path_ptr);
     SDL_free(pref_path_ptr);
     return pref_path_str;
+}
+
+void SdlPlatform::persistFiles() const
+{
+#ifdef __EMSCRIPTEN__
+    // /libsdl is mounted on IndexedDB (see emscripten/shell.html)
+    EM_ASM(FS.syncfs(false, function (err) {
+        if (err) console.error('Cannot save the files', err);
+    }));
+#endif
 }
 
 std::pair<int, int> SdlPlatform::getDisplayResolution() const

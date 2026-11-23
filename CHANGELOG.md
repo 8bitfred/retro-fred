@@ -1,5 +1,8 @@
 # 1.2.0
 
+* Add a web version, built with Emscripten (see the README). The configuration and the
+  high scores are stored in the browser.
+
 * Android: build with SDL3 3.4, SDL3_image 3.4 and SDL3_mixer 3.2 (previously SDL2). The
   minimum Android version is now 5.0 (API 21), and the target is API 37 (Android 17). The
   SDL2 AAudio buffer size patch is no longer needed. The native libraries are now built with

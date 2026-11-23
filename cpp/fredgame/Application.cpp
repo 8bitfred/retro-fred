@@ -783,6 +783,8 @@ void FredApp::saveHighScores() const
             continue;
         hs_file << name << " " << score << std::endl;
     }
+    hs_file.close();
+    platform.persistFiles();
 }
 
 void FredApp::loadHighScores()
@@ -816,6 +818,7 @@ void FredApp::addHighScore(unsigned score, std::string const &initials)
 void FredApp::saveConfig() const
 {
     cfg.save(config_path);
+    platform.persistFiles();
 }
 
 void FredApp::renderController() const
