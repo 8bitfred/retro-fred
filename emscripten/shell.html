@@ -8,7 +8,10 @@
     html, body { margin: 0; height: 100%; background: #000; color: #ccc;
                  font-family: sans-serif; overflow: hidden; }
     #status { position: absolute; top: 50%; left: 0; right: 0; text-align: center; }
-    canvas { display: block; position: absolute; inset: 0; margin: auto; outline: none; }
+    /* The game window can be larger than the browser window (for example in full map
+       mode): scale the canvas down to fit, keeping the aspect ratio. */
+    canvas { display: block; position: absolute; inset: 0; margin: auto; outline: none;
+             width: 100% !important; height: 100% !important; object-fit: contain; }
   </style>
 </head>
 <body>
