@@ -6,4 +6,7 @@ set(FRED_SPRITES
     vampire.png window.png zx_font.png fred_icon.png
     loading1.png loading2.png loading3.png loading4.png)
 file(COPY ${FRED_SPRITES} DESTINATION .)
-install(FILES ${FRED_SPRITES} DESTINATION sprites)
+# The web build packs the files in retro-fred.data
+if(NOT EMSCRIPTEN)
+    install(FILES ${FRED_SPRITES} DESTINATION sprites)
+endif()

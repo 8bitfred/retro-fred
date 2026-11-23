@@ -13,6 +13,7 @@ public:
     std::uint32_t getTicks() const override;
     std::string getPrefPath(std::string const &org, std::string const &app) const override;
     std::pair<int, int> getDisplayResolution() const override;
+    void persistFiles() const override;
 
     std::unique_ptr<Renderer> createWindowAndRenderer(int width, int height,
                                                        WindowFlags flags) override;

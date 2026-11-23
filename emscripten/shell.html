@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Retro-Fred</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; color: #ccc;
+                 font-family: sans-serif; overflow: hidden; }
+    #status { position: absolute; top: 50%; left: 0; right: 0; text-align: center; }
+    canvas { display: block; position: absolute; inset: 0; margin: auto; outline: none; }
+  </style>
+</head>
+<body>
+  <div id="status">Loading...</div>
+  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <script>
+    var statusElement = document.getElementById('status');
+    var Module = {
+      canvas: document.getElementById('canvas'),
+      print: function (text) { console.log(text); },
+      printErr: function (text) { console.error(text); },
+      setStatus: function (text) { statusElement.textContent = text; },
+      preRun: [function () {
+        // SDL stores the preferences of the game in /libsdl. Mount it on IndexedDB, so
+        // the configuration and the high scores survive between sessions.
+        FS.mkdir('/libsdl');
+        FS.mount(IDBFS, {}, '/libsdl');
+        addRunDependency('idbfs');
+        FS.syncfs(true, function (err) {
+          if (err) console.error('Cannot load the saved files', err);
+          removeRunDependency('idbfs');
+        });
+      }],
+      postRun: [function () { statusElement.style.display = 'none'; }]
+    };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

@@ -5,4 +5,7 @@ set(FRED_SOUNDS
     loading1.wav loading2.wav loading3.wav loading4.wav)
 
 file(COPY ${FRED_SOUNDS} DESTINATION .)
-install(FILES ${FRED_SOUNDS} DESTINATION sounds)
+# The web build packs the files in retro-fred.data
+if(NOT EMSCRIPTEN)
+    install(FILES ${FRED_SOUNDS} DESTINATION sounds)
+endif()
