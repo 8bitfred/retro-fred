@@ -90,6 +90,10 @@ Config::Config(int argc, char *argv[])
     // window, which hides the system bars.
     full_screen = true;
 #endif
+#ifdef __EMSCRIPTEN__
+    // A web page cannot exit: the page stays open when the program ends
+    quit_option = false;
+#endif
 #ifdef RETRO_FRED_IOS
     virtual_controller = true;
     fixed_window_size = true;
