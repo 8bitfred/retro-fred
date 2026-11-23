@@ -410,6 +410,8 @@ Notes:
 - Browsers only allow sounds to play after the user interacts with the page, so the page
   waits for a click, a tap or a key press before it starts the program. Otherwise the
   sounds of the splash screen would be lost.
+- The virtual controller is enabled if the browser reports a touch screen
+  (`navigator.maxTouchPoints > 0`).
 - The page template is in `emscripten/shell.html`.
 
 ## iOS
