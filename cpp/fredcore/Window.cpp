@@ -4,6 +4,8 @@
 #include "platform/Renderer.hpp"
 #include "Game.hpp"
 #include "DisplayConfig.hpp"
+#include <algorithm>
+#include <string_view>
 #include <iostream>
 #include <cstdio>
 
@@ -156,50 +158,107 @@ void Window::renderFrame(GameBase const &game, DisplayConfig const &display_cfg,
         renderer.renderCopy(base_window, &window_char, &dst_rect);
     }
 
-    auto [sb_w, sb_h] = display_cfg.setScoreboardViewport();
-    for (int y = 0; y < sb_h; y += MapPos::PIXELS_PER_CHAR)
+    // Right side of the frame, when the scoreboard is not there
+    if (display_cfg.isHudOnTop())
     {
-        Rect dst_rect = {0, y, MapPos::PIXELS_PER_CHAR, MapPos::PIXELS_PER_CHAR};
-        for (int x = 0; x < sb_w; x += MapPos::PIXELS_PER_CHAR)
+        auto const fs = display_cfg.getWindowFrameScale();
+        auto const game_rect = display_cfg.getGameWindowRect();
+        for (int y = 0; y < frame_h; y += MapPos::PIXELS_PER_CHAR)
         {
-            dst_rect.x = x;
+            Rect dst_rect = {(game_rect.x + game_rect.w) / fs, y,
+                             MapPos::PIXELS_PER_CHAR, MapPos::PIXELS_PER_CHAR};
             renderer.renderCopy(base_window, &window_char, &dst_rect);
         }
     }
-    Rect src_scoreboard{8, 8, 40, 176};
-    Rect dst_scoreboard{MapPos::PIXELS_PER_CHAR,
-                        MapPos::PIXELS_PER_CHAR, 40, 176};
-    renderer.renderCopy(base_window, &src_scoreboard, &dst_scoreboard);
+
+    // The scoreboard is made of five blocks (stats, map, power, score and high score), and
+    // the texture has them in a vertical layout. At the side of the window we draw the
+    // texture as it is, and in the HUD strip at the top of the window we draw the blocks in
+    // four columns. These are the positions of the blocks.
+    struct Pos { int x, y; };
+    Pos stats, map, power, score, high;
+    auto fill_background = [&](int w, int h) {
+        for (int y = 0; y < h; y += MapPos::PIXELS_PER_CHAR)
+        {
+            for (int x = 0; x < w; x += MapPos::PIXELS_PER_CHAR)
+            {
+                Rect dst_rect = {x, y, MapPos::PIXELS_PER_CHAR, MapPos::PIXELS_PER_CHAR};
+                renderer.renderCopy(base_window, &window_char, &dst_rect);
+            }
+        }
+    };
+    if (display_cfg.isHudOnTop())
+    {
+        // The map has a vertical title at its left, so its column is wider
+        constexpr int COLUMN_W = 40, TITLE_W = MapPos::PIXELS_PER_CHAR;
+        constexpr int COLUMNS_W = 4 * COLUMN_W + TITLE_W;
+        auto [hud_w, hud_h] = display_cfg.setHudViewport();
+        fill_background(hud_w, hud_h);
+        auto const gap = std::max((hud_w - COLUMNS_W) / 5, 0);
+        auto const column0 = gap, column1 = column0 + COLUMN_W + gap,
+                   column2 = column1 + TITLE_W + COLUMN_W + gap,
+                   column3 = column2 + COLUMN_W + gap;
+        // 5 rows of characters (below a row of border): the stats
+        // are centered vertically, and the rest of the blocks are aligned to the top
+        auto const TOP = display_cfg.getHudMargin();
+        constexpr int ROWS_H = 5 * MapPos::PIXELS_PER_CHAR;
+        stats = {column0, TOP + (ROWS_H - 24) / 2};
+        map = {column1 + TITLE_W, TOP};
+        power = {column2, TOP};
+        score = {column3, TOP};
+        // The row of border between them (the background) separates the score from the high score
+        high = {column3, TOP + ROWS_H - 16};
+        auto blit = [&](Pos const &src, int h, Pos const &dst) {
+            Rect src_rect{src.x, src.y, COLUMN_W, h};
+            Rect dst_rect{dst.x, dst.y, COLUMN_W, h};
+            renderer.renderCopy(base_window, &src_rect, &dst_rect);
+        };
+        blit({8, 8}, 24, stats);
+        // The minimap, with the "MAP" title written vertically at its left (the title in the
+        // texture is horizontal and the block with it is too tall for the 5 rows)
+        blit({8, 48}, 40, map);
+        Rect title{column1, TOP, TITLE_W, ROWS_H};
+        renderer.renderFillRect(&title, Color{206, 206, 206, 255});
+        for (int i = 0; i < 3; ++i)
+            tmgr.renderText(renderer, std::string_view{&"MAP"[i], 1}, column1,
+                            TOP + (ROWS_H - 3 * 8) / 2 + i * 8, Color{0, 0, 0});
+        blit({8, 96}, 32, power);
+        blit({8, 136}, 16, score);
+        blit({8, 160}, 16, high);
+    }
+    else
+    {
+        auto [sb_w, sb_h] = display_cfg.setScoreboardViewport();
+        fill_background(sb_w, sb_h);
+        Rect src_scoreboard{8, 8, 40, 176};
+        Rect dst_scoreboard{MapPos::PIXELS_PER_CHAR, MapPos::PIXELS_PER_CHAR, 40, 176};
+        renderer.renderCopy(base_window, &src_scoreboard, &dst_scoreboard);
+        stats = {8, 8};
+        map = {8, 48};
+        power = {8, 96};
+        score = {8, 136};
+        high = {8, 160};
+    }
 
     char buf[3];
     std::snprintf(buf, sizeof(buf), "%02d", game.getBulletCount());
-    tmgr.renderText(renderer, buf,
-                    dst_scoreboard.x + 3 * 8, dst_scoreboard.y,
-                    Color{0, 0, 0});
+    tmgr.renderText(renderer, buf, stats.x + 3 * 8, stats.y, Color{0, 0, 0});
     std::snprintf(buf, sizeof(buf), "%02d", game.getLevel());
-    tmgr.renderText(renderer, buf,
-                    dst_scoreboard.x + 3 * 8, dst_scoreboard.y + 8,
-                    Color{0, 0, 0});
+    tmgr.renderText(renderer, buf, stats.x + 3 * 8, stats.y + 8, Color{0, 0, 0});
     std::snprintf(buf, sizeof(buf), "%02d", game.getFredPos().y());
-    tmgr.renderText(renderer, buf,
-                    dst_scoreboard.x + 3 * 8, dst_scoreboard.y + 2*8,
-                    Color{0, 0, 0});
-    tmgr.renderScore(renderer, game.getScore(),
-                     dst_scoreboard.x + 3, dst_scoreboard.y + 17 * 8 + 2,
+    tmgr.renderText(renderer, buf, stats.x + 3 * 8, stats.y + 2 * 8, Color{0, 0, 0});
+    tmgr.renderScore(renderer, game.getScore(), score.x + 3, score.y + 10,
                      Color{206, 206, 206});
-    tmgr.renderScore(renderer, game.getHighScore(),
-                     dst_scoreboard.x + 2, dst_scoreboard.y + 20 * 8 + 2,
+    tmgr.renderScore(renderer, game.getHighScore(), high.x + 2, high.y + 10,
                      Color{206, 206, 206});
 
     auto &power_texture = tmgr.get(TextureID::POWER);
     for (int i = game.getPower(); i < 15; ++i)
     {
-        Rect power_rect = {dst_scoreboard.x + 8 * (i % 5),
-                           dst_scoreboard.y + 8 * (12 + (i / 5)),
-                           8, 8};
+        Rect power_rect = {power.x + 8 * (i % 5), power.y + 8 + 8 * (i / 5), 8, 8};
         renderer.renderCopy(power_texture, nullptr, &power_rect);
     }
-    drawMinimap(game, renderer, dst_scoreboard.x, dst_scoreboard.y + 5 * 8);
+    drawMinimap(game, renderer, map.x, map.y);
 }
 
 void Window::drawMinimap(GameBase const &game, Renderer &renderer, int x, int y) const

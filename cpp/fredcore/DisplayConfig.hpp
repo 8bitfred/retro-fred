@@ -19,6 +19,10 @@ class DisplayConfig
     // Mode used for the last layout of the screen
     MapMode mode;
     int window_frame_scale = 1;
+    // In the full map and full size modes, in portrait orientation, the scoreboard is a strip
+    // at the top of the window (of height getHudHeight()) and the game frame is below it
+    bool hud_on_top = false;
+    int hud_scale = 1;
     int game_window_w = 0, game_window_h = 0;
     // Space at the sides and the bottom of the window that is not used by the game (to make
     // room for the virtual controller)
@@ -30,6 +34,9 @@ class DisplayConfig
     int frame_texture_w = 0, frame_texture_h = 0;
 
     void updateFrameTexture();
+    void updateHud(MapMode new_mode, int game_w);
+    int getHudHeight() const;
+    int getHudTopMargin() const;
     std::pair<int, int> getFullMapSize(Config const &cfg) const;
     int getFullMapFrameScale(Config const &cfg) const;
     std::pair<int, int> getFullMapWindowSize(Config const &cfg) const;
@@ -73,4 +80,11 @@ public:
     // of the game. Return the size of the viewport (in units of the scale).
     std::pair<int, int> setWindowFrameViewport() const;
     std::pair<int, int> setScoreboardViewport() const;
+    bool isHudOnTop() const { return hud_on_top; }
+    // Space above the rows of the HUD, in units of the HUD scale (see setHudViewport())
+    int getHudMargin() const { return getHudTopMargin(); }
+    int getWindowFrameScale() const { return window_frame_scale; }
+    // Set the viewport and scale to draw the HUD strip when isHudOnTop() is true. Return the
+    // size of the viewport (in units of the scale).
+    std::pair<int, int> setHudViewport() const;
 };

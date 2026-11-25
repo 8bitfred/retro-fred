@@ -15,6 +15,34 @@ namespace
     // visible.
     constexpr int FULL_MAP_MAX_WIDTH_PORTRAIT = 512;
     constexpr int FULL_MAP_MAX_WIDTH_LANDSCAPE = 1024;
+    // HUD strip at the top of the window in portrait orientation (see
+    // DisplayConfig::hud_on_top), in units of the HUD scale: the height of the 5 rows of
+    // characters (the border of the game frame below it separates it from the game), and the
+    // minimum width (the width of the four columns of
+    // scoreboard blocks plus a small gap between them)
+    constexpr int HUD_ROWS_HEIGHT = 5 * MapPos::PIXELS_PER_CHAR;
+    constexpr int HUD_MIN_WIDTH = 24 * MapPos::PIXELS_PER_CHAR;
+}
+
+int DisplayConfig::getHudHeight() const
+{
+    return hud_on_top ? (HUD_ROWS_HEIGHT + getHudTopMargin()) * hud_scale : 0;
+}
+
+// Row of border above the HUD, in units of the HUD scale
+int DisplayConfig::getHudTopMargin() const
+{
+    return MapPos::PIXELS_PER_CHAR;
+}
+
+// In the full map and full size modes, in portrait orientation (the window is narrower than
+// tall) the scoreboard is shown as a strip at the top of the window instead of at the right
+// side of the game window. game_w is the width of the game window.
+void DisplayConfig::updateHud(MapMode new_mode, int game_w)
+{
+    auto [window_w, window_h] = getWindowSize();
+    hud_on_top = new_mode != MapMode::NORMAL && window_w < window_h;
+    hud_scale = std::clamp(game_w / HUD_MIN_WIDTH, 1, std::max(window_frame_scale, 1));
 }
 
 void DisplayConfig::initWindowAndRenderer(Platform &platform, int width, int height,
@@ -27,7 +55,8 @@ void DisplayConfig::initWindowAndRenderer(Platform &platform, int width, int hei
 std::pair<int, int> DisplayConfig::getFullMapSize(Config const &cfg) const
 {
     // Size of the scoreboard and the window frame, in characters
-    auto frame_x_size = (1 + Config::SCOREBOARD_WIDTH) * MapPos::PIXELS_PER_CHAR;
+    // (with the HUD on top there is no scoreboard at the side, but a strip at the top)
+    auto frame_x_size = (hud_on_top ? 2 : (1 + Config::SCOREBOARD_WIDTH)) * MapPos::PIXELS_PER_CHAR;
     auto frame_y_size = (1 + 1) * MapPos::PIXELS_PER_CHAR;
     // Map width in characters: the map width in cells, plus one extra cell on each side
     // of the map (so we show a block of sand on each side of the map)
@@ -36,7 +65,7 @@ std::pair<int, int> DisplayConfig::getFullMapSize(Config const &cfg) const
     // of the map (so we show a block of sand on the bottom and a block of sky on top)
     auto map_height_pixels = (cfg.map_height + 2) * MapPos::CELL_HEIGHT_PIXELS;
     return {frame_x_size * window_frame_scale + map_width_pixels,
-            frame_y_size * window_frame_scale + map_height_pixels};
+            frame_y_size * window_frame_scale + map_height_pixels + getHudHeight()};
 }
 
 // Scale of the window frame (and scoreboard) in full map mode with a window that can have
@@ -75,8 +104,9 @@ std::pair<int, int> DisplayConfig::getNormalWindowSize(Config const &cfg) const
 void DisplayConfig::setFullMapLayout(Config const &cfg)
 {
     window_frame_scale = getFullMapFrameScale(cfg);
-    auto [max_w, max_h] = getFullMapSize(cfg);
     auto [window_w, window_h] = getWindowSize();
+    updateHud(MapMode::FULL_MAP, window_w);
+    auto [max_w, max_h] = getFullMapSize(cfg);
     game_window_w = std::min(max_w, window_w);
     game_window_h = std::min(max_h, window_h);
     reserved_side = reserved_bottom = 0;
@@ -88,6 +118,8 @@ void DisplayConfig::setNormalLayout(Config const &cfg)
     game_window_w = cfg.logical_width;
     game_window_h = cfg.logical_height;
     window_frame_scale = 1;
+    hud_on_top = false;
+    hud_scale = 1;
     reserved_side = reserved_bottom = 0;
 }
 
@@ -218,6 +250,7 @@ void DisplayConfig::setFullSizeLayout(Config const &cfg)
     reserved_side = margins.side;
     reserved_bottom = margins.bottom;
     window_frame_scale = 1;
+    updateHud(MapMode::FULL_SIZE, static_cast<int>(area_w / scale));
     // Do not show more than the whole map
     auto [max_w, max_h] = getFullMapSize(cfg);
     game_window_w = std::min(max_w, static_cast<int>(area_w / scale));
@@ -259,6 +292,7 @@ void DisplayConfig::setFixedWindowLayout(Config const &cfg)
     auto full_map_scale = static_cast<double>(area_w) / max_game_w;
     window_frame_scale = std::max(static_cast<int>(std::lround(normal_scale / full_map_scale)), 1);
 
+    updateHud(MapMode::FULL_MAP, max_game_w);
     auto [max_w, max_h] = getFullMapSize(cfg);
     game_window_w = std::min(max_w, max_game_w);
     // Use the aspect ratio of the area available in the window, so that the game window
@@ -275,6 +309,12 @@ Rect DisplayConfig::getGameArea() const
 
 Rect DisplayConfig::getGameWindowRect() const
 {
+    if (hud_on_top)
+    {
+        auto const frame = MapPos::PIXELS_PER_CHAR * window_frame_scale;
+        return {frame, getHudHeight() + frame, game_window_w - 2 * frame,
+                game_window_h - getHudHeight() - 2 * frame};
+    }
     return {
         1 * MapPos::PIXELS_PER_CHAR * window_frame_scale,
         1 * MapPos::PIXELS_PER_CHAR * window_frame_scale,
@@ -334,6 +374,11 @@ void DisplayConfig::endGameFrame() const
     auto dst_w = static_cast<int>(game_window_w * scale);
     auto dst_h = static_cast<int>(game_window_h * scale);
     Rect dst{area.x + (area.w - dst_w) / 2, (area.h - dst_h) / 2, dst_w, dst_h};
+    // In a window of fixed size (e.g. a phone screen), fill the whole area when the aspect
+    // ratio is almost the same (the size of the game window is rounded to whole pixels),
+    // instead of leaving thin empty bands
+    if (fixed_window && std::abs(scale_w / scale_h - 1.0f) < 0.05f)
+        dst = area;
     renderer->renderClear();
     renderer->renderCopy(*frame_texture, nullptr, &dst);
 }
@@ -348,6 +393,16 @@ void DisplayConfig::setGameFrameIntroViewport() const
 
 std::pair<int, int> DisplayConfig::setWindowFrameViewport() const
 {
+    if (hud_on_top)
+    {
+        renderer->setScale(1, 1);
+        Rect rect{0, getHudHeight(), game_window_w, game_window_h - getHudHeight()};
+        renderer->setViewport(&rect);
+        renderer->setScale(static_cast<float>(window_frame_scale),
+                           static_cast<float>(window_frame_scale));
+        return {(rect.w + window_frame_scale - 1) / window_frame_scale,
+                (rect.h + window_frame_scale - 1) / window_frame_scale};
+    }
     auto scoreboard_w = Config::SCOREBOARD_WIDTH * MapPos::PIXELS_PER_CHAR * window_frame_scale;
     renderer->setScale(1, 1);
     Rect rect{0, 0, game_window_w - scoreboard_w, game_window_h};
@@ -370,4 +425,14 @@ std::pair<int, int> DisplayConfig::setScoreboardViewport() const
 
     return {scoreboard_w / window_frame_scale,
             (game_window_h + window_frame_scale - 1) / window_frame_scale};
+}
+
+// Viewport of the HUD strip at the top of the window (only if hud_on_top is true)
+std::pair<int, int> DisplayConfig::setHudViewport() const
+{
+    renderer->setScale(1, 1);
+    Rect rect{0, 0, game_window_w, getHudHeight()};
+    renderer->setViewport(&rect);
+    renderer->setScale(static_cast<float>(hud_scale), static_cast<float>(hud_scale));
+    return {(game_window_w + hud_scale - 1) / hud_scale, HUD_ROWS_HEIGHT + getHudTopMargin()};
 }
