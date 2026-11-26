@@ -385,8 +385,16 @@ void DisplayConfig::endGameFrame() const
 
 void DisplayConfig::setGameFrameIntroViewport() const
 {
-    Rect rect{(game_window_w - intro_window_w) / 2, (game_window_h - intro_window_h) / 2,
-              intro_window_w, intro_window_h};
+    // The text of the original screen is laid out for a game window 3 characters to the right
+    // of the left side of the screen (it is not centered in the screen). In portrait mode the
+    // game window takes the whole width, so shift the screen to center the text, and
+    // center it vertically too.
+    auto const offset_x = hud_on_top ? 3 * MapPos::PIXELS_PER_CHAR : 0;
+    // With the HUD at the top, center the screen vertically in the part below the HUD
+    auto const hud_h = getHudHeight();
+    Rect rect{(game_window_w - intro_window_w) / 2 + offset_x,
+              hud_h + (game_window_h - hud_h - intro_window_h) / 2, intro_window_w,
+              intro_window_h};
     renderer->setScale(1, 1);
     renderer->setViewport(&rect);
 }
