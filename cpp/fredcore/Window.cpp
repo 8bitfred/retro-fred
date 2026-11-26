@@ -159,7 +159,7 @@ void Window::renderFrame(GameBase const &game, DisplayConfig const &display_cfg,
     }
 
     // Right side of the frame, when the scoreboard is not there
-    if (display_cfg.isHudOnTop())
+    if (display_cfg.isScoreboardOnTop())
     {
         auto const fs = display_cfg.getWindowFrameScale();
         auto const game_rect = display_cfg.getGameWindowRect();
@@ -173,8 +173,8 @@ void Window::renderFrame(GameBase const &game, DisplayConfig const &display_cfg,
 
     // The scoreboard is made of five blocks (stats, map, power, score and high score), and
     // the texture has them in a vertical layout. At the side of the window we draw the
-    // texture as it is, and in the HUD strip at the top of the window we draw the blocks in
-    // four columns. These are the positions of the blocks.
+    // texture as it is, and in the scoreboard strip at the top of the window we draw the
+    // blocks in four columns. These are the positions of the blocks.
     struct Pos { int x, y; };
     Pos stats, map, power, score, high;
     auto fill_background = [&](int w, int h) {
@@ -187,20 +187,20 @@ void Window::renderFrame(GameBase const &game, DisplayConfig const &display_cfg,
             }
         }
     };
-    if (display_cfg.isHudOnTop())
+    if (display_cfg.isScoreboardOnTop())
     {
         // The map has a vertical title at its left, so its column is wider
         constexpr int COLUMN_W = 40, TITLE_W = MapPos::PIXELS_PER_CHAR;
         constexpr int COLUMNS_W = 4 * COLUMN_W + TITLE_W;
-        auto [hud_w, hud_h] = display_cfg.setHudViewport();
-        fill_background(hud_w, hud_h);
-        auto const gap = std::max((hud_w - COLUMNS_W) / 5, 0);
+        auto [sb_w, sb_h] = display_cfg.setTopScoreboardViewport();
+        fill_background(sb_w, sb_h);
+        auto const gap = std::max((sb_w - COLUMNS_W) / 5, 0);
         auto const column0 = gap, column1 = column0 + COLUMN_W + gap,
                    column2 = column1 + TITLE_W + COLUMN_W + gap,
                    column3 = column2 + COLUMN_W + gap;
         // 5 rows of characters (below a row of border): the stats
         // are centered vertically, and the rest of the blocks are aligned to the top
-        auto const TOP = display_cfg.getHudMargin();
+        auto const TOP = display_cfg.getScoreboardTopMargin();
         constexpr int ROWS_H = 5 * MapPos::PIXELS_PER_CHAR;
         stats = {column0, TOP + (ROWS_H - 24) / 2};
         map = {column1 + TITLE_W, TOP};
