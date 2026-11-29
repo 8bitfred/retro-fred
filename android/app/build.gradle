@@ -16,7 +16,7 @@ android {
     defaultConfig {
         minSdk 21
         targetSdk 37
-        versionCode 22
+        versionCode 23
         versionName "1.2.0"
         externalNativeBuild {
             cmake {

@@ -63,6 +63,9 @@
 
 * Add an iOS build to the GitHub workflow.
 
+* Full map mode: show the level-ending screen at the same scale as the scoreboard, and size
+  the initial window of the desktop version for the layout with the scoreboard at the top.
+
 # 1.1.2
 
 * Add SDL hint to avoid detecting accelerometer devices as joysticks.
