@@ -72,6 +72,10 @@ public:
     // corners or the home indicator (e.g. on phones), in the same units as getOutputSize().
     // The whole output for renderers without a window, or for windows without such areas.
     virtual Rect getSafeArea() const = 0;
+    // Approximate number of pixels of the output per inch on the screen, or 0 if unknown.
+    // It is only an estimate: platforms do not reliably report the physical size of the
+    // screen.
+    virtual double getPixelsPerInch() const = 0;
     // Change the size of the window (and center it in the screen). The size is in the same
     // units as the size passed to Platform::createWindowAndRenderer(). Does nothing for
     // renderers without a window.

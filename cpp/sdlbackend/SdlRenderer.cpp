@@ -191,6 +191,24 @@ Rect SdlRenderer::getSafeArea() const
     return {x1, y1, x2 - x1, y2 - y1};
 }
 
+double SdlRenderer::getPixelsPerInch() const
+{
+    if (!window)
+        return 0;
+    // SDL3 does not report the physical size of the screen. The display scale is the
+    // number of pixels for each unit of content of the "standard" size, which is about 1/160
+    // of an inch on phones and tablets (a point on iOS, a density-independent pixel on
+    // Android), and 1/96 of an inch on other platforms (see the SDL_GetDisplayDPI() entry in
+    // docs/README-migration.md in the SDL3 source)
+#if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
+    constexpr double UNITS_PER_INCH = 160;
+#else
+    constexpr double UNITS_PER_INCH = 96;
+#endif
+    auto display_scale = SDL_GetWindowDisplayScale(window);
+    return display_scale > 0 ? display_scale * UNITS_PER_INCH : 0;
+}
+
 void SdlRenderer::setWindowSize(int width, int height)
 {
     if (!window)

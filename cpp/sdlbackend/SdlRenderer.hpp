@@ -47,6 +47,7 @@ public:
     void setScale(float scale_x, float scale_y) override;
     std::pair<int, int> getOutputSize() const override;
     Rect getSafeArea() const override;
+    double getPixelsPerInch() const override;
     void setWindowSize(int width, int height) override;
 
     void setTitle(std::string const &title) override;
