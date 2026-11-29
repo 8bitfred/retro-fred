@@ -301,7 +301,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastUpgradeCheck = 1610;
+				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					493640882D06924A006B8545 = {
 						CreatedOnToolsVersion = 16.1;
@@ -338,6 +338,27 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		493641C32D069571006B8545 /* Generate build_config.hpp */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../CMakeLists.txt",
+				"$(SRCROOT)/../cpp/build_config.hpp.in",
+			);
+			name = "Generate build_config.hpp";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/build_config.hpp",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "# Generate build_config.hpp from the same template that CMake uses, taking the version from\n# the project() command in the top level CMakeLists.txt\nVERSION=$(sed -n 's/^project(.*VERSION \\([0-9][0-9]*\\.[0-9][0-9]*\\.[0-9][0-9]*\\).*/\\1/p' \"$SCRIPT_INPUT_FILE_0\")\nif [ -z \"$VERSION\" ]; then\n    echo \"error: cannot find the project version in $SCRIPT_INPUT_FILE_0\"\n    exit 1\nfi\nIFS=. read -r MAJOR MINOR PATCH <<< \"$VERSION\"\nsed -e \"s/@PROJECT_VERSION@/$VERSION/\" \\\n    -e \"s/@PROJECT_VERSION_MAJOR@/$MAJOR/\" \\\n    -e \"s/@PROJECT_VERSION_MINOR@/$MINOR/\" \\\n    -e \"s/@PROJECT_VERSION_PATCH@/$PATCH/\" \\\n    \"$SCRIPT_INPUT_FILE_1\" > \"$SCRIPT_OUTPUT_FILE_0\"\n";
+		};
 		4936F0062E00000100000001 /* Check version */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -363,27 +384,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
 			shellScript = "# Check that the version numbers in the project files (including MARKETING_VERSION in this\n# project) are consistent. The outputs are only used by Xcode to skip the check when none of\n# the inputs have changed.\n\"$SCRIPT_INPUT_FILE_0\"\ntouch \"$SCRIPT_OUTPUT_FILE_0\"\n";
-		};
-		493641C32D069571006B8545 /* Generate build_config.hpp */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(SRCROOT)/../CMakeLists.txt",
-				"$(SRCROOT)/../cpp/build_config.hpp.in",
-			);
-			name = "Generate build_config.hpp";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(DERIVED_FILE_DIR)/build_config.hpp",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/bash;
-			shellScript = "# Generate build_config.hpp from the same template that CMake uses, taking the version from\n# the project() command in the top level CMakeLists.txt\nVERSION=$(sed -n 's/^project(.*VERSION \\([0-9][0-9]*\\.[0-9][0-9]*\\.[0-9][0-9]*\\).*/\\1/p' \"$SCRIPT_INPUT_FILE_0\")\nif [ -z \"$VERSION\" ]; then\n    echo \"error: cannot find the project version in $SCRIPT_INPUT_FILE_0\"\n    exit 1\nfi\nIFS=. read -r MAJOR MINOR PATCH <<< \"$VERSION\"\nsed -e \"s/@PROJECT_VERSION@/$VERSION/\" \\\n    -e \"s/@PROJECT_VERSION_MAJOR@/$MAJOR/\" \\\n    -e \"s/@PROJECT_VERSION_MINOR@/$MINOR/\" \\\n    -e \"s/@PROJECT_VERSION_PATCH@/$PATCH/\" \\\n    \"$SCRIPT_INPUT_FILE_1\" > \"$SCRIPT_OUTPUT_FILE_0\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -433,6 +433,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 8P2R7JZF87;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -456,6 +457,7 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 			};
 			name = Debug;
 		};
@@ -494,6 +496,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 8P2R7JZF87;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -510,6 +513,7 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
@@ -520,16 +524,15 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
-				DEVELOPMENT_TEAM = 8P2R7JZF87;
+				CURRENT_PROJECT_VERSION = 6;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"RETRO_FRED_IOS=1",
 					"DEBUG=1",
 					"$(inherited)",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Retro-Fred/Info.plist";
 				HEADER_SEARCH_PATHS = "$(SRCROOT)/../cpp";
+				INFOPLIST_FILE = "Retro-Fred/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Retro-Fred";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.arcade-games";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "This app does not use Bluetooth";
@@ -540,7 +543,7 @@
 				INFOPLIST_KEY_UIStatusBarHidden = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.6;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -559,12 +562,11 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
-				DEVELOPMENT_TEAM = 8P2R7JZF87;
+				CURRENT_PROJECT_VERSION = 6;
 				GCC_PREPROCESSOR_DEFINITIONS = "RETRO_FRED_IOS=1";
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Retro-Fred/Info.plist";
 				HEADER_SEARCH_PATHS = "$(SRCROOT)/../cpp";
+				INFOPLIST_FILE = "Retro-Fred/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Retro-Fred";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.arcade-games";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "This app does not use Bluetooth";
@@ -575,7 +577,7 @@
 				INFOPLIST_KEY_UIStatusBarHidden = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.6;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
