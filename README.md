@@ -416,53 +416,72 @@ Notes:
 
 ## iOS
 
-For iOS we mostly followed the instructions from this post:
+The iOS build uses the Xcode project in the ios directory, and the SDL3, SDL3_image and
+SDL3_mixer libraries packaged as xcframeworks, which contain both the device (arm64) and the
+simulator (arm64 and x86_64) binaries. It has been tested with Xcode 27.2 and the iOS 27.2 SDK.
+The game can be deployed to iOS 15.6 and newer (current versions of Xcode do not support
+deployment targets older than iOS 15.0).
 
-  https://discourse.libsdl.org/t/latest-sdl2-2-0-26-ios-dev-anyone-having-any-success-solved/41524
-
-The LazyFoo tutorial (https://lazyfoo.net/tutorials/SDL/52_hello_mobile/ios_mac/index.php)
-was also pretty useful, as well as the documentation in the SDL library itself
-(https://github.com/libsdl-org/SDL/blob/release-2.30.x/docs/README-ios.md).
-
-The steps are roughly the following:
-
-  1) Create a work directory, and unpack the SDL libraries, and clone the repository in
-     it:
+  1) Unpack the source distributions of SDL3, SDL3_image and SDL3_mixer, and clone the
+     repository:
 
 ```
     cd <work_directory>
-    tar xf SDL2-<version>
-    tar xf SDL2_image-<version>
-    tar xf SDL2_mixer-<version>
+    tar xf SDL3-<version>.tar.gz
+    tar xf SDL3_image-<version>.tar.gz
+    tar xf SDL3_mixer-<version>.tar.gz
     git clone <repository> retro-fred
-````
+```
 
-  2) Build SDL2:
+  2) Build the xcframeworks. Replace <SDL3_SOURCE>, <SDL3_IMAGE_SOURCE> and
+     <SDL3_MIXER_SOURCE> with the directories of the source distributions:
 
-      * Open the Xcode project Xcode/SDL/SDL.xcodeproj inside the SDL source code
-        directory.
-      * Set Framework-iOS and Build->Any iOS device (arm64) in the status bar up top (see
-        the instructions in the libsdl discussion forum)
-      * Go to Product->Archive. This will build SDL2 in Release mode.
-      * The Organizer window will pop up and you will see the archive. Right click on it
-        and select "Show in Finder"
-      * In the Finder window right click on the archive and pick "Show Package Contents".
-        Go to Product/Library/Frameworks.
-      * Copy SDL2.framework to the retro-fred/ios directory in the work directory.
+```
+    cd retro-fred
+    ./ios/build-sdl3-xcframeworks.sh --sdl=<SDL3_SOURCE> \
+                                     --sdl-image=<SDL3_IMAGE_SOURCE> \
+                                     --sdl-mixer=<SDL3_MIXER_SOURCE>
+```
 
-  3) Build SDL2_image and SDL2_mixer: repeat the previous steps for SDL2_image and
-     SDL2_mixer. You may need to add the SDL2 framework to each of them so that they can
-     find the SDL library.
+     This archives each library with the Xcode projects included in its source distribution
+     (Xcode/SDL/SDL.xcodeproj, Xcode/SDL_image.xcodeproj and Xcode/SDL_mixer.xcodeproj),
+     and leaves SDL3.xcframework, SDL3_image.xcframework and SDL3_mixer.xcframework in the
+     ios directory, where the Retro-Fred project expects them (they are ignored by git).
+     Intermediate files go to build/ios-sdl3. Set the IOS_DEPLOYMENT_TARGET environment
+     variable if you change the deployment target of the app.
 
-  4) Open the retro-fred/ios/Retro-Fred.xcodeproj project with Xcode
+     The script does not use the SDL3.xcframework targets of the SDL Xcode projects, because
+     they also build the macOS and tvOS versions, which need SDKs that are not installed with
+     Xcode by default. SDL3_image and SDL3_mixer link against a stub SDL3.framework included
+     in their source distributions, so (unlike with SDL2) there is no need to add SDL3 to
+     their projects.
 
-  5) Select Retro-Fred on the Project Navigator, select General, and ensure that the SDL2
-     frameworks in "Frameworks, Libraries and Embedded Content" point to the frameworks
-     that you just built.
+  3) Open ios/Retro-Fred.xcodeproj with Xcode. In Signing & Capabilities, select your
+     development team (you need an Apple account in Xcode → Settings → Apple Accounts).
 
-  6) In Build Settings ensure that the Header Search Paths point to the include
-     directories inside the source packages of the SDL libraries. Note that we do not want
-     to point to the include headers in the frameworks, since the headers in the
-     frameworks sit in the SDL2 directory instead of the top level directory.
+  4) Select a simulator or a device as the run destination, and Product → Run. To build for
+     distribution, select "Any iOS Device (arm64)" and Product → Archive.
 
-  7) Select Product->Archive to build
+Notes:
+
+  * The C++ sources and the assets are included as folder references (synchronized groups),
+    so new source files are picked up automatically. Files that are not part of the iOS app
+    (CMakeLists.txt files, autofred.cpp, sandbox.cpp and the Windows resources) are
+    excluded in the File Inspector (Target Membership). The SDL3 headers are found inside
+    the xcframeworks, and the Header Search Paths only point to the cpp directory.
+
+  * build_config.hpp is generated by a Run Script build phase from cpp/build_config.hpp.in,
+    using the version in the project() command of the top level CMakeLists.txt. CMake is not
+    needed for the iOS build. The marketing version of the app (MARKETING_VERSION) is
+    separate, and must be updated by hand.
+
+  * SDL3 implements main() in the SDL3/SDL_main.h header included by main.cpp, so the app does
+    not need its own main() for iOS (SDL2 needed an iosmain.m file calling SDL_UIKitRunApp()).
+
+  * SDL3 uses the UIScene life cycle, which is required by recent iOS SDKs. The scene
+    configuration (SDLSceneConfiguration, using SDL's SDLUIKitSceneDelegate class) is in
+    ios/Retro-Fred/Info.plist, which Xcode merges with the keys that it generates from the
+    build settings. The app has no main storyboard, since SDL creates its own window.
+
+  * For more details see docs/README-ios.md in the SDL3 source distribution
+    (https://github.com/libsdl-org/SDL/blob/release-3.4.x/docs/README-ios.md).
