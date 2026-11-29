@@ -23,4 +23,7 @@ public:
         return audio_device->getDuration(*wav_list[static_cast<size_t>(sound_id)]);
     }
     void clearQueuedAudio() { audio_device->clearQueuedAudio(); }
+    // Pause or resume all the sounds that are playing (e.g. while the app is in the
+    // background)
+    void pause(bool pause_on) { audio_device->pause(pause_on); }
 };

@@ -29,6 +29,9 @@ enum class GameEvent
     DBG_DIE,
     DBG_MAP,
     TIMER,
+    // The app is about to stop being active (e.g. it is going to the background on a phone).
+    // Call EventSource::waitForForeground() to wait until it is active again.
+    BACKGROUND,
     COUNT,
 };
 
@@ -57,4 +60,8 @@ public:
     virtual ~EventSource() = default;
     virtual EventMask collectEvents(std::optional<Controller> const &virtual_controller) = 0;
     virtual void setTimer(std::uint32_t ticks) = 0;
+    // After a GameEvent::BACKGROUND event, block until the app is active again, without
+    // running any frames. The time spent in the background does not count for the timer
+    // (see setTimer()). Return GameEvent::QUIT if the app is closed while waiting.
+    virtual EventMask waitForForeground() = 0;
 };

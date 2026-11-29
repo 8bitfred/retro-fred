@@ -215,12 +215,95 @@ void SdlEventSource::getGamepadAxisEvent(EventMask &event_mask)
 }
 
 
+SdlEventSource::SdlEventSource(std::uint32_t ticks_per_frame)
+    : ticks_per_frame(ticks_per_frame)
+    , next_frame(static_cast<Uint32>(SDL_GetTicks()) + ticks_per_frame)
+{
+    if (!SDL_AddEventWatch(watchAppEvents, this))
+        throw sdl::Error();
+}
+
+SdlEventSource::~SdlEventSource()
+{
+    SDL_RemoveEventWatch(watchAppEvents, this);
+}
+
+bool SDLCALL SdlEventSource::watchAppEvents(void *userdata, SDL_Event *event)
+{
+    auto &self = *static_cast<SdlEventSource *>(userdata);
+    switch (event->type)
+    {
+    case SDL_EVENT_WILL_ENTER_BACKGROUND:
+        // Sent when the app stops being active (on iOS also for interruptions like the
+        // Control Center or a phone call), and followed by SDL_EVENT_DID_ENTER_FOREGROUND
+        // when it is active again
+        self.in_background = true;
+        self.background_pending = true;
+        break;
+    case SDL_EVENT_DID_ENTER_FOREGROUND:
+        self.in_background = false;
+        break;
+    case SDL_EVENT_TERMINATING:
+        self.terminating = true;
+        break;
+    default:
+        break;
+    }
+    return true;
+}
+
+EventMask SdlEventSource::waitForForeground()
+{
+    auto const start = static_cast<Uint32>(SDL_GetTicks());
+    EventMask event_mask;
+    while (in_background && !terminating)
+    {
+        SDL_Event event;
+        // Where SDL cannot wait for events (e.g. on iOS), SDL_WaitEvent() checks for them
+        // every millisecond, which uses about as much CPU as running the game. Nothing needs
+        // a quick response while in the background, so check less often (checking for
+        // events also lets SDL handle the notifications from the OS, see watchAppEvents()).
+        if (!SDL_PollEvent(&event))
+        {
+            SDL_Delay(BACKGROUND_POLL_INTERVAL_MS);
+            continue;
+        }
+        if (event.type == SDL_EVENT_QUIT)
+        {
+            event_mask.set(GameEvent::QUIT);
+            break;
+        }
+        // Do not miss game controllers connected or disconnected in the meantime
+        if (event.type == SDL_EVENT_JOYSTICK_ADDED)
+            tryAddJoystick(event.jdevice.which);
+        else if (event.type == SDL_EVENT_JOYSTICK_REMOVED)
+            tryRemoveJoystick(event.jdevice.which);
+    }
+    if (terminating)
+        event_mask.set(GameEvent::QUIT);
+    // The fingers that were touching the screen do not send SDL_EVENT_FINGER_UP events
+    finger_state.clear();
+    // Start counting frames again, and keep the time that was left in the timer
+    auto const now = static_cast<Uint32>(SDL_GetTicks());
+    if (timer_expiration)
+        *timer_expiration += now - start;
+    next_frame = now + ticks_per_frame;
+    return event_mask;
+}
+
 EventMask SdlEventSource::collectEvents(std::optional<Controller> const &virtual_controller)
 {
     static constexpr Uint16 STDMODS = SDL_KMOD_SHIFT | SDL_KMOD_ALT | SDL_KMOD_CTRL | SDL_KMOD_GUI;
     EventMask event_mask;
     while (true)
     {
+        // The app must stop running frames as soon as it goes to the background: do not
+        // report the state of the controls (see waitForForeground())
+        if (background_pending.exchange(false))
+        {
+            event_mask.set(GameEvent::BACKGROUND);
+            return event_mask;
+        }
         SDL_Event event;
         if (timer_expiration && *timer_expiration < next_frame)
         {
@@ -307,6 +390,13 @@ EventMask SdlEventSource::collectEvents(std::optional<Controller> const &virtual
                     state->second = *game_event;
             }
         }
+    }
+    // The app may have gone to the background while waiting for the next frame (keep the
+    // events collected so far, e.g. the timer)
+    if (background_pending.exchange(false))
+    {
+        event_mask.set(GameEvent::BACKGROUND);
+        return event_mask;
     }
     auto keystate = SDL_GetKeyboardState(nullptr);
     Uint16 keymods = SDL_GetModState() & STDMODS;
