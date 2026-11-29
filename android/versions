@@ -1,5 +1,7 @@
 # Mapping between version names and Android version codes
 # version   code    description
+1.2.0       22      Safe area layout, pause in background
+1.2.0       21      Full map and full size modes, target API 37
 1.2.0       20      Use SDL3
 1.1.2       19      Use controller API if possible
 1.1.1       18      Ignore accelerometer joysticks
