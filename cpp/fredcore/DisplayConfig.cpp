@@ -43,8 +43,8 @@ int DisplayConfig::getScoreboardTopMargin() const
 // side of the game window. game_w is the width of the game window.
 void DisplayConfig::updateScoreboard(MapMode new_mode, int game_w)
 {
-    auto [window_w, window_h] = getWindowSize();
-    scoreboard_on_top = new_mode != MapMode::NORMAL && window_w < window_h;
+    auto const safe_area = getSafeArea();
+    scoreboard_on_top = new_mode != MapMode::NORMAL && safe_area.w < safe_area.h;
     scoreboard_scale =
         std::clamp(game_w / SCOREBOARD_MIN_WIDTH, 1, std::max(window_frame_scale, 1));
 }
@@ -110,11 +110,11 @@ std::pair<int, int> DisplayConfig::getNormalWindowSize(Config const &cfg) const
 void DisplayConfig::setFullMapLayout(Config const &cfg)
 {
     window_frame_scale = getFullMapFrameScale(cfg);
-    auto [window_w, window_h] = getWindowSize();
-    updateScoreboard(MapMode::FULL_MAP, window_w);
+    auto const safe_area = getSafeArea();
+    updateScoreboard(MapMode::FULL_MAP, safe_area.w);
     auto [max_w, max_h] = getFullMapSize(cfg);
-    game_window_w = std::min(max_w, window_w);
-    game_window_h = std::min(max_h, window_h);
+    game_window_w = std::min(max_w, safe_area.w);
+    game_window_h = std::min(max_h, safe_area.h);
     reserved_side = reserved_bottom = 0;
 }
 
@@ -235,11 +235,11 @@ void DisplayConfig::updateLayout(Config const &cfg)
 // the game window changes with the size of the window
 void DisplayConfig::setFullSizeLayout(Config const &cfg)
 {
-    auto [window_w, window_h] = getWindowSize();
-    auto margins = cfg.virtual_controller ? Controller::getMargins(window_w, window_h)
+    auto const safe_area = getSafeArea();
+    auto margins = cfg.virtual_controller ? Controller::getMargins(safe_area.w, safe_area.h)
                                           : Controller::Margins{};
-    auto area_w = window_w - 2 * margins.side;
-    auto area_h = window_h - margins.bottom;
+    auto area_w = safe_area.w - 2 * margins.side;
+    auto area_h = safe_area.h - margins.bottom;
     // Scale of the normal mode: the original screen fits in the window. For windows that
     // can have any size we use the same (integer) scale as the initial window of the
     // normal mode, unless the window is too small.
@@ -279,22 +279,22 @@ void DisplayConfig::setFixedWindowLayout(Config const &cfg)
         return;
     }
 
-    auto [window_w, window_h] = getWindowSize();
-    auto max_game_w = window_w < window_h ? FULL_MAP_MAX_WIDTH_PORTRAIT
-                                          : FULL_MAP_MAX_WIDTH_LANDSCAPE;
+    auto const safe_area = getSafeArea();
+    auto max_game_w = safe_area.w < safe_area.h ? FULL_MAP_MAX_WIDTH_PORTRAIT
+                                                : FULL_MAP_MAX_WIDTH_LANDSCAPE;
 
     // Leave room for the virtual controller, so that it only covers part of the game
-    auto margins = cfg.virtual_controller ? Controller::getMargins(window_w, window_h)
+    auto margins = cfg.virtual_controller ? Controller::getMargins(safe_area.w, safe_area.h)
                                           : Controller::Margins{};
     reserved_side = margins.side;
     reserved_bottom = margins.bottom;
-    auto area_w = window_w - 2 * reserved_side;
-    auto area_h = window_h - reserved_bottom;
+    auto area_w = safe_area.w - 2 * reserved_side;
+    auto area_h = safe_area.h - reserved_bottom;
 
     // Scale the window frame and the scoreboard so that they are about the same size on
     // the screen as in normal mode.
-    auto normal_scale = std::min(static_cast<double>(window_w) / cfg.logical_width,
-                                 static_cast<double>(window_h) / cfg.logical_height);
+    auto normal_scale = std::min(static_cast<double>(safe_area.w) / cfg.logical_width,
+                                 static_cast<double>(safe_area.h) / cfg.logical_height);
     auto full_map_scale = static_cast<double>(area_w) / max_game_w;
     window_frame_scale = std::max(static_cast<int>(std::lround(normal_scale / full_map_scale)), 1);
 
@@ -309,8 +309,9 @@ void DisplayConfig::setFixedWindowLayout(Config const &cfg)
 
 Rect DisplayConfig::getGameArea() const
 {
-    auto [window_w, window_h] = getWindowSize();
-    return {reserved_side, 0, window_w - 2 * reserved_side, window_h - reserved_bottom};
+    auto const safe_area = getSafeArea();
+    return {safe_area.x + reserved_side, safe_area.y, safe_area.w - 2 * reserved_side,
+            safe_area.h - reserved_bottom};
 }
 
 Rect DisplayConfig::getGameWindowRect() const
@@ -336,9 +337,9 @@ void DisplayConfig::setWindowTitleAndIcon(std::string const &title, Surface cons
 
 void DisplayConfig::setIntroViewport() const
 {
-    auto [window_w, window_h] = getWindowSize();
-    auto gw_scale_w = static_cast<float>(window_w) / game_window_w;
-    auto gw_scale_h = static_cast<float>(window_h) / game_window_h;
+    auto const safe_area = getSafeArea();
+    auto gw_scale_w = static_cast<float>(safe_area.w) / game_window_w;
+    auto gw_scale_h = static_cast<float>(safe_area.h) / game_window_h;
     auto gw_scale = std::min(gw_scale_w, gw_scale_h);
     auto iw_scale_w = static_cast<float>(game_window_w) / intro_window_w;
     auto iw_scale_h = static_cast<float>(game_window_h) / intro_window_h;
@@ -346,10 +347,11 @@ void DisplayConfig::setIntroViewport() const
     auto scale = gw_scale * iw_scale;
 
     // The viewport is in raw pixels (independent of the scale): center the intro area, whose
-    // size is intro_window_w x intro_window_h in scaled units, in the window.
+    // size is intro_window_w x intro_window_h in scaled units, in the safe area of the window.
     auto pixel_w = static_cast<int>(intro_window_w * scale);
     auto pixel_h = static_cast<int>(intro_window_h * scale);
-    Rect rect{(window_w - pixel_w) / 2, (window_h - pixel_h) / 2, pixel_w, pixel_h};
+    Rect rect{safe_area.x + (safe_area.w - pixel_w) / 2,
+              safe_area.y + (safe_area.h - pixel_h) / 2, pixel_w, pixel_h};
     renderer->setScale(scale, scale);
     renderer->setViewport(&rect);
 }
@@ -379,7 +381,7 @@ void DisplayConfig::endGameFrame() const
     auto scale = std::min(scale_w, scale_h);
     auto dst_w = static_cast<int>(game_window_w * scale);
     auto dst_h = static_cast<int>(game_window_h * scale);
-    Rect dst{area.x + (area.w - dst_w) / 2, (area.h - dst_h) / 2, dst_w, dst_h};
+    Rect dst{area.x + (area.w - dst_w) / 2, area.y + (area.h - dst_h) / 2, dst_w, dst_h};
     // In a window of fixed size (e.g. a phone screen), fill the whole area when the aspect
     // ratio is almost the same (the size of the game window is rounded to whole pixels),
     // instead of leaving thin empty bands

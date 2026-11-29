@@ -56,6 +56,10 @@ public:
     DisplayConfig(Config const &cfg, Platform &platform);
     Renderer &getRenderer() const { return *renderer; }
     std::pair<int, int> getWindowSize() const;
+    // Part of the window where the game and the virtual controller are laid out: it excludes
+    // the status bar, camera notch, rounded corners and home indicator of phones (see
+    // Renderer::getSafeArea()). The rest of the window is cleared.
+    Rect getSafeArea() const { return renderer->getSafeArea(); }
     // Update the layout of the screen (and the size of the window, if possible) after a
     // change in the mode (see Config::getMapMode()), or in the size of the window (e.g. when
     // it is resized in the full size mode, or when the device is rotated). Call it regularly,

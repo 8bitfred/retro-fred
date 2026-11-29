@@ -68,6 +68,10 @@ public:
     virtual void setViewport(Rect const *viewport) = 0;
     virtual void setScale(float scale_x, float scale_y) = 0;
     virtual std::pair<int, int> getOutputSize() const = 0;
+    // Part of the output that is not covered by the status bar, a camera notch, rounded
+    // corners or the home indicator (e.g. on phones), in the same units as getOutputSize().
+    // The whole output for renderers without a window, or for windows without such areas.
+    virtual Rect getSafeArea() const = 0;
     // Change the size of the window (and center it in the screen). The size is in the same
     // units as the size passed to Platform::createWindowAndRenderer(). Does nothing for
     // renderers without a window.
