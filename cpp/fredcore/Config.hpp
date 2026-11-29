@@ -36,6 +36,8 @@ struct Config {
     static constexpr int CELL_WIDTH = 4;
     static constexpr int CELL_HEIGHT = 5;
     static constexpr int SCOREBOARD_WIDTH = 7;
+    // Height of the scoreboard at the side of the window, with the borders, in characters
+    static constexpr int SCOREBOARD_HEIGHT_CHARS = 24;
 
     std::uint32_t ticks_per_frame = 1000 / 6;
     bool virtual_controller = false;

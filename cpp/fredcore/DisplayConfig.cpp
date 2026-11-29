@@ -323,19 +323,29 @@ void DisplayConfig::setFixedWindowLayout(Config const &cfg)
     }
 
     // Scale the window frame and the scoreboard so that they are about the same size on
-    // the screen as in normal mode.
+    // the screen as in normal mode (and full size mode), reducing the scale below if they
+    // do not fit in the window.
     auto normal_scale = std::min(static_cast<double>(safe_area.w) / cfg.logical_width,
                                  static_cast<double>(safe_area.h) / cfg.logical_height);
     auto full_map_scale = static_cast<double>(area_w) / max_game_w;
     window_frame_scale = std::max(static_cast<int>(std::lround(normal_scale / full_map_scale)), 1);
 
-    updateScoreboard(MapMode::FULL_MAP, max_game_w);
-    auto [max_w, max_h] = getFullMapSize(cfg);
-    game_window_w = std::min(max_w, max_game_w);
-    // Use the aspect ratio of the area available in the window, so that the game window
-    // fills it
-    game_window_h = std::min(max_h, static_cast<int>(static_cast<double>(area_h) *
-                                                      game_window_w / area_w));
+    while (true)
+    {
+        updateScoreboard(MapMode::FULL_MAP, max_game_w);
+        auto [max_w, max_h] = getFullMapSize(cfg);
+        game_window_w = std::min(max_w, max_game_w);
+        // Use the aspect ratio of the area available in the window, so that the game window
+        // fills it
+        game_window_h = std::min(max_h, static_cast<int>(static_cast<double>(area_h) *
+                                                          game_window_w / area_w));
+        // The scoreboard at the side of the window (with its borders) must not be cropped
+        auto const side_scoreboard_h = (Config::SCOREBOARD_HEIGHT_CHARS) * MapPos::PIXELS_PER_CHAR;
+        if (scoreboard_on_top || window_frame_scale == 1 ||
+            side_scoreboard_h * window_frame_scale <= game_window_h)
+            break;
+        --window_frame_scale;
+    }
 }
 
 Rect DisplayConfig::getGameArea() const
