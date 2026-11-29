@@ -59,14 +59,15 @@ void DisplayConfig::initWindowAndRenderer(Platform &platform, int width, int hei
     renderer = platform.createWindowAndRenderer(width, height, flags);
 }
 
-// Size of a window with the whole map, with the current scale of the window frame
-std::pair<int, int> DisplayConfig::getFullMapSize(Config const &cfg) const
+// Size of a window with the whole map, with the current scale of the window frame and
+// the scoreboard at the top of the window or at its right side
+std::pair<int, int> DisplayConfig::getFullMapSize(Config const &cfg, bool on_top,
+                                                  int sb_scale) const
 {
     // Size of the scoreboard and the window frame, in characters
     // (with the scoreboard on top there is nothing at the side, the scoreboard is a strip at
     // the top)
-    auto frame_x_size =
-        (scoreboard_on_top ? 2 : (1 + Config::SCOREBOARD_WIDTH)) * MapPos::PIXELS_PER_CHAR;
+    auto frame_x_size = (on_top ? 2 : (1 + Config::SCOREBOARD_WIDTH)) * MapPos::PIXELS_PER_CHAR;
     auto frame_y_size = (1 + 1) * MapPos::PIXELS_PER_CHAR;
     // Map width in characters: the map width in cells, plus one extra cell on each side
     // of the map (so we show a block of sand on each side of the map)
@@ -74,8 +75,15 @@ std::pair<int, int> DisplayConfig::getFullMapSize(Config const &cfg) const
     // Map height in characters: the map height in cells, plus one extra cell on each side
     // of the map (so we show a block of sand on the bottom and a block of sky on top)
     auto map_height_pixels = (cfg.map_height + 2) * MapPos::CELL_HEIGHT_PIXELS;
+    auto sb_height =
+        on_top ? (SCOREBOARD_ROWS_HEIGHT + getScoreboardTopMargin()) * sb_scale : 0;
     return {frame_x_size * window_frame_scale + map_width_pixels,
-            frame_y_size * window_frame_scale + map_height_pixels + getScoreboardHeight()};
+            frame_y_size * window_frame_scale + map_height_pixels + sb_height};
+}
+
+std::pair<int, int> DisplayConfig::getFullMapSize(Config const &cfg) const
+{
+    return getFullMapSize(cfg, scoreboard_on_top, scoreboard_scale);
 }
 
 // Scale of the window frame (and scoreboard) in full map mode with a window that can have
@@ -91,8 +99,19 @@ int DisplayConfig::getFullMapFrameScale(Config const &cfg) const
 std::pair<int, int> DisplayConfig::getFullMapWindowSize(Config const &cfg) const
 {
     auto [display_w, display_h] = display_resolution;
-    auto [max_w, max_h] = getFullMapSize(cfg);
-    return {std::min(max_w, display_w * 19 / 20), std::min(max_h, display_h * 19 / 20)};
+    auto const limit_w = display_w * 19 / 20, limit_h = display_h * 19 / 20;
+    // The scoreboard is at the top if the window is narrower than tall (see
+    // updateScoreboard()): the window has the size for that layout, unless it is not
+    // portrait, in which case the scoreboard is at the right side.
+    auto const top_scale = std::clamp(
+        getFullMapSize(cfg, true, 1).first / SCOREBOARD_MIN_WIDTH, 1, window_frame_scale);
+    auto [top_w, top_h] = getFullMapSize(cfg, true, top_scale);
+    top_w = std::min(top_w, limit_w);
+    top_h = std::min(top_h, limit_h);
+    if (top_w < top_h)
+        return {top_w, top_h};
+    auto [side_w, side_h] = getFullMapSize(cfg, false, 1);
+    return {std::min(side_w, limit_w), std::min(side_h, limit_h)};
 }
 
 int DisplayConfig::getNormalScale(Config const &cfg) const
@@ -409,14 +428,20 @@ void DisplayConfig::setGameFrameIntroViewport() const
     // of the left side of the screen (it is not centered in the screen). In portrait mode the
     // game window takes the whole width, so shift the screen to center the text, and
     // center it vertically too.
-    auto const offset_x = scoreboard_on_top ? 3 * MapPos::PIXELS_PER_CHAR : 0;
-    // With the scoreboard at the top, center the screen vertically in the part below it
+    // The screen is drawn at the same scale as the scoreboard, reduced if it doesn't fit.
     auto const sb_h = getScoreboardHeight();
-    Rect rect{(game_window_w - intro_window_w) / 2 + offset_x,
-              sb_h + (game_window_h - sb_h - intro_window_h) / 2, intro_window_w,
-              intro_window_h};
+    auto scale = scoreboard_on_top ? scoreboard_scale : window_frame_scale;
+    while (scale > 1 && (intro_window_w * scale > game_window_w ||
+                         intro_window_h * scale > game_window_h - sb_h))
+        --scale;
+    scale = std::max(scale, 1);
+    auto const offset_x = scoreboard_on_top ? 3 * MapPos::PIXELS_PER_CHAR * scale : 0;
+    auto const w = intro_window_w * scale, h = intro_window_h * scale;
+    // With the scoreboard at the top, center the screen vertically in the part below it
+    Rect rect{(game_window_w - w) / 2 + offset_x, sb_h + (game_window_h - sb_h - h) / 2, w, h};
     renderer->setScale(1, 1);
     renderer->setViewport(&rect);
+    renderer->setScale(static_cast<float>(scale), static_cast<float>(scale));
 }
 
 std::pair<int, int> DisplayConfig::setWindowFrameViewport() const

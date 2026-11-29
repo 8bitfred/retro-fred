@@ -37,6 +37,7 @@ class DisplayConfig
     void updateScoreboard(MapMode new_mode, int game_w);
     int getScoreboardHeight() const;
     std::pair<int, int> getFullMapSize(Config const &cfg) const;
+    std::pair<int, int> getFullMapSize(Config const &cfg, bool on_top, int sb_scale) const;
     int getFullMapFrameScale(Config const &cfg) const;
     std::pair<int, int> getFullMapWindowSize(Config const &cfg) const;
     // Integer scale used for the window in normal mode
