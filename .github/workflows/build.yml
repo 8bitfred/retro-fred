@@ -205,6 +205,66 @@ jobs:
           if-no-files-found: error
           path: build/xcode/Retro-Fred-*.dmg
 
+  build_ios:
+    name: 'iOS build'
+    runs-on: macos-latest
+    steps:
+      - name: 'Checkout source'
+        uses: actions/checkout@v7
+
+      - name: 'Show Xcode version'
+        run: xcodebuild -version
+
+      # Building the xcframeworks takes most of the time of the job
+      - name: 'Cache SDL3 xcframeworks'
+        id: cache-xcframeworks
+        uses: actions/cache@v6
+        with:
+          path: |
+            ios/SDL3.xcframework
+            ios/SDL3_image.xcframework
+            ios/SDL3_mixer.xcframework
+          key: ${{ runner.os }}-ios-sdl3-${{ env.SDL_VERSION }}-${{ env.SDL_IMAGE_VERSION }}-${{ env.SDL_MIXER_VERSION }}-${{ hashFiles('ios/build-sdl3-xcframeworks.sh') }}
+
+      - name: 'Download and build SDL3 xcframeworks'
+        if: ${{ steps.cache-xcframeworks.outputs.cache-hit != 'true' }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -O https://github.com/libsdl-org/SDL/releases/download/release-${{ env.SDL_VERSION }}/SDL3-${{ env.SDL_VERSION }}.tar.gz
+          curl -fsSL -O https://github.com/libsdl-org/SDL_image/releases/download/release-${{ env.SDL_IMAGE_VERSION }}/SDL3_image-${{ env.SDL_IMAGE_VERSION }}.tar.gz
+          curl -fsSL -O https://github.com/libsdl-org/SDL_mixer/releases/download/release-${{ env.SDL_MIXER_VERSION }}/SDL3_mixer-${{ env.SDL_MIXER_VERSION }}.tar.gz
+          tar xzf SDL3-${{ env.SDL_VERSION }}.tar.gz
+          tar xzf SDL3_image-${{ env.SDL_IMAGE_VERSION }}.tar.gz
+          tar xzf SDL3_mixer-${{ env.SDL_MIXER_VERSION }}.tar.gz
+          cd "$GITHUB_WORKSPACE"
+          ./ios/build-sdl3-xcframeworks.sh --sdl="$RUNNER_TEMP/SDL3-${{ env.SDL_VERSION }}" \
+                                           --sdl-image="$RUNNER_TEMP/SDL3_image-${{ env.SDL_IMAGE_VERSION }}" \
+                                           --sdl-mixer="$RUNNER_TEMP/SDL3_mixer-${{ env.SDL_MIXER_VERSION }}"
+
+      # There is no signing certificate in CI: build without code signing. The project has no
+      # shared scheme, so build the target directly.
+      - name: 'Build for iOS devices'
+        run: |
+          xcodebuild -project ios/Retro-Fred.xcodeproj -target Retro-Fred -configuration Release \
+                     -sdk iphoneos CODE_SIGNING_ALLOWED=NO \
+                     SYMROOT="$GITHUB_WORKSPACE/build/ios" OBJROOT="$GITHUB_WORKSPACE/build/ios/obj" build
+
+      - name: 'Build for the iOS simulator'
+        run: |
+          xcodebuild -project ios/Retro-Fred.xcodeproj -target Retro-Fred -configuration Release \
+                     -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO \
+                     SYMROOT="$GITHUB_WORKSPACE/build/ios" OBJROOT="$GITHUB_WORKSPACE/build/ios/obj" build
+          cd build/ios/Release-iphonesimulator
+          ditto -c -k --keepParent Retro-Fred.app Retro-Fred-ios-simulator.zip
+
+      # The app can be installed in a simulator with: xcrun simctl install booted Retro-Fred.app
+      - name: 'Archive simulator app'
+        uses: actions/upload-artifact@v7
+        with:
+          name: retro-fred-ios-simulator
+          if-no-files-found: error
+          path: build/ios/Release-iphonesimulator/Retro-Fred-ios-simulator.zip
+
   unique_version:
     runs-on: ubuntu-latest
     steps:
