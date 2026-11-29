@@ -38,14 +38,22 @@ Controller::Controller(DisplayConfig const &display_cfg, bool back_button)
 
 void Controller::resetPosition(DisplayConfig const &display_cfg)
 {
+    // The buttons are placed in the safe area of the window, so that they are not covered by
+    // the status bar or the camera notch, and they do not overlap the home indicator
     auto [window_w, window_h] = display_cfg.getWindowSize();
-    auto size = getButtonSize(window_w, window_h);
-    auto offset = getOffset(window_w, window_h);
+    auto const area = display_cfg.getSafeArea();
+    auto size = getButtonSize(area.w, area.h);
+    auto offset = getOffset(area.w, area.h);
 
-    arrows = Rect{offset, window_h - size - offset, size, size};
-    fire = Rect{window_w - size - offset, window_h - size - offset, size, size};
+    auto const area_right = area.x + area.w;
+    auto const area_bottom = area.y + area.h;
+    arrows = Rect{area.x + offset, area_bottom - size - offset, size, size};
+    fire = Rect{area_right - size - offset, area_bottom - size - offset, size, size};
     auto third = size / 3;
-    back = Rect{window_w - third - offset, offset, third, third};
+    back = Rect{area_right - third - offset, area.y + offset, third, third};
+
+    // The relative positions are used to find the buttons that are touched, and SDL gives
+    // the position of the touches relative to the whole window
 
     float window_fw = static_cast<float>(window_w);
     float window_fh = static_cast<float>(window_h);
