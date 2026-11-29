@@ -47,6 +47,22 @@
   possible to support a different graphics/sound backend in the future. No user-visible
   behavior change.
 
+* iOS: build with SDL3 (previously SDL2) and current versions of Xcode. The SDL3 libraries
+  are built as xcframeworks with `ios/build-sdl3-xcframeworks.sh`, the app uses the UIScene
+  life cycle, and the minimum iOS version is 15.6.
+
+* Lay out the game and the virtual controller in the safe area of the screen, so that they
+  are not covered by the status bar, camera notch, rounded corners or home indicator of
+  phones.
+
+* Pause the game when the app goes to the background (or is interrupted, e.g. by a phone
+  call), and show the game menu when it comes back.
+
+* `check_version.sh` also checks the version of the iOS app (`MARKETING_VERSION`), runs on
+  macOS, and runs as part of the iOS build.
+
+* Add an iOS build to the GitHub workflow.
+
 # 1.1.2
 
 * Add SDL hint to avoid detecting accelerometer devices as joysticks.
