@@ -269,6 +269,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 493640A42D06924A006B8545 /* Build configuration list for PBXNativeTarget "Retro-Fred" */;
 			buildPhases = (
+				4936F0062E00000100000001 /* Check version */,
 				493641C32D069571006B8545 /* Generate build_config.hpp */,
 				493640852D06924A006B8545 /* Sources */,
 				493640862D06924A006B8545 /* Frameworks */,
@@ -337,6 +338,32 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		4936F0062E00000100000001 /* Check version */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../tools/check_version.sh",
+				"$(SRCROOT)/../CHANGELOG.md",
+				"$(SRCROOT)/../CMakeLists.txt",
+				"$(SRCROOT)/../android/app/src/main/AndroidManifest.xml",
+				"$(SRCROOT)/../android/app/build.gradle",
+				"$(SRCROOT)/../android/versions",
+				"$(PROJECT_FILE_PATH)/project.pbxproj",
+			);
+			name = "Check version";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/check_version.stamp",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "# Check that the version numbers in the project files (including MARKETING_VERSION in this\n# project) are consistent. The outputs are only used by Xcode to skip the check when none of\n# the inputs have changed.\n\"$SCRIPT_INPUT_FILE_0\"\ntouch \"$SCRIPT_OUTPUT_FILE_0\"\n";
+		};
 		493641C32D069571006B8545 /* Generate build_config.hpp */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
