@@ -68,9 +68,11 @@ public:
     virtual void setViewport(Rect const *viewport) = 0;
     virtual void setScale(float scale_x, float scale_y) = 0;
     virtual std::pair<int, int> getOutputSize() const = 0;
-    // Part of the output that is not covered by the status bar, a camera notch, rounded
-    // corners or the home indicator (e.g. on phones), in the same units as getOutputSize().
-    // The whole output for renderers without a window, or for windows without such areas.
+    // Part of the output where the game should be laid out, in the same units as
+    // getOutputSize(). In portrait orientation it excludes the top of the screen, which can be
+    // covered by the status bar or a camera notch (e.g. on phones), but not the sides and the
+    // bottom (rounded corners, home indicator). It is the whole output in landscape
+    // orientation, for renderers without a window, and for windows without such an area.
     virtual Rect getSafeArea() const = 0;
     // Approximate number of pixels of the output per inch on the screen, or 0 if unknown.
     // It is only an estimate: platforms do not reliably report the physical size of the

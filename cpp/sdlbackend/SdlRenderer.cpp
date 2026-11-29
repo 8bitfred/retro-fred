@@ -170,25 +170,24 @@ Rect SdlRenderer::getSafeArea() const
 {
     auto [output_w, output_h] = getOutputSize();
     Rect const whole_output{0, 0, output_w, output_h};
-    if (!window)
+    // In landscape orientation the whole output is used: the game is not covered by the
+    // camera notch, and the margins at the sides and the bottom are not worth the space
+    if (!window || output_w >= output_h)
         return whole_output;
     SDL_Rect safe_area;
     int window_w, window_h;
     if (!SDL_GetWindowSafeArea(window, &safe_area) ||
         !SDL_GetWindowSize(window, &window_w, &window_h) || window_w <= 0 || window_h <= 0)
         return whole_output;
-    // The safe area is in window coordinates, which are points (not pixels) in high DPI
-    // windows: convert it to output pixels, rounding inwards so that it stays inside the
-    // safe area
-    auto scale_x = static_cast<double>(output_w) / window_w;
-    auto scale_y = static_cast<double>(output_h) / window_h;
-    auto x1 = static_cast<int>(std::ceil(safe_area.x * scale_x));
-    auto y1 = static_cast<int>(std::ceil(safe_area.y * scale_y));
-    auto x2 = static_cast<int>(std::floor((safe_area.x + safe_area.w) * scale_x));
-    auto y2 = static_cast<int>(std::floor((safe_area.y + safe_area.h) * scale_y));
-    if (x2 <= x1 || y2 <= y1)
+    // In portrait orientation only exclude the top of the screen (the status bar and the
+    // camera notch), and ignore the rest of the safe area (sides, home indicator). The safe
+    // area is in window coordinates, which are points (not pixels) in high DPI windows:
+    // convert the top to output pixels, rounding inwards so that it stays inside the safe
+    // area.
+    auto top = static_cast<int>(std::ceil(safe_area.y * static_cast<double>(output_h) / window_h));
+    if (top <= 0 || top >= output_h)
         return whole_output;
-    return {x1, y1, x2 - x1, y2 - y1};
+    return {0, top, output_w, output_h - top};
 }
 
 double SdlRenderer::getPixelsPerInch() const
