@@ -577,7 +577,10 @@ class StatePlay : public BaseState
                 handleGameMenuEvent(app, app_state, event_mask);
             else if (pause_mode == PauseMode::CHEATS_MENU)
                 handleCheatsMenuEvent(app, app_state, event_mask);
-            else if (event_mask.check(GameEvent::BACK) || event_mask.check(GameEvent::ESCAPE))
+            // Also pause the game if the app went to the background, so that it does not
+            // continue as soon as the app is active again
+            else if (event_mask.check(GameEvent::BACK) || event_mask.check(GameEvent::ESCAPE) ||
+                     event_mask.check(GameEvent::BACKGROUND))
                 pause_mode = PauseMode::GAME_MENU;
             else
                 updateGame(app, app_state, event_mask);
@@ -838,6 +841,16 @@ void FredApp::mainLoop()
             controller->resetPosition(display_cfg);
         app_state.render(*this);
         auto event_mask = app_state.event_manager->collectEvents(controller);
+        if (event_mask.check(GameEvent::BACKGROUND))
+        {
+            // Do not run the game (nor draw or play sounds) while the app is in the
+            // background. The states get the event when the app is active again (e.g. the
+            // game is paused with the game menu).
+            smgr.pause(true);
+            if (app_state.event_manager->waitForForeground().check(GameEvent::QUIT))
+                event_mask.set(GameEvent::QUIT);
+            smgr.pause(false);
+        }
         if (event_mask.check(GameEvent::QUIT))
         {
             if (cfg.quit_option)
