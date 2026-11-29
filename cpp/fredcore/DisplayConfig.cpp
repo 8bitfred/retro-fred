@@ -12,9 +12,13 @@ namespace
     // Maximum width of the game window, in game pixels, in full map mode when the size of
     // the window is fixed (e.g. a phone screen), in portrait and landscape orientations.
     // The window is scaled up to fill the screen, so this determines how much of the map is
-    // visible.
+    // visible. On screens with enough pixels per inch the game window can be wider, as long
+    // as Fred is at least FULL_MAP_MIN_FRED_INCHES on the screen.
     constexpr int FULL_MAP_MAX_WIDTH_PORTRAIT = 512;
     constexpr int FULL_MAP_MAX_WIDTH_LANDSCAPE = 1024;
+    // Minimum size of Fred on the screen in full map mode (see above): Fred is 4x4 characters
+    constexpr double FULL_MAP_MIN_FRED_INCHES = 1.0 / 8;
+    constexpr int FRED_SIZE_PIXELS = 4 * MapPos::PIXELS_PER_CHAR;
     // scoreboard strip at the top of the window in portrait orientation (see
     // DisplayConfig::scoreboard_on_top), in units of the scoreboard scale: the height of the
     // 5 rows of
@@ -280,8 +284,6 @@ void DisplayConfig::setFixedWindowLayout(Config const &cfg)
     }
 
     auto const safe_area = getSafeArea();
-    auto max_game_w = safe_area.w < safe_area.h ? FULL_MAP_MAX_WIDTH_PORTRAIT
-                                                : FULL_MAP_MAX_WIDTH_LANDSCAPE;
 
     // Leave room for the virtual controller, so that it only covers part of the game
     auto margins = cfg.virtual_controller ? Controller::getMargins(safe_area.w, safe_area.h)
@@ -290,6 +292,16 @@ void DisplayConfig::setFixedWindowLayout(Config const &cfg)
     reserved_bottom = margins.bottom;
     auto area_w = safe_area.w - 2 * reserved_side;
     auto area_h = safe_area.h - reserved_bottom;
+
+    auto max_game_w = safe_area.w < safe_area.h ? FULL_MAP_MAX_WIDTH_PORTRAIT
+                                                : FULL_MAP_MAX_WIDTH_LANDSCAPE;
+    // On screens with enough pixels per inch use a smaller scale, which shows more of the
+    // map, down to the scale at which Fred is FULL_MAP_MIN_FRED_INCHES
+    if (auto const pixels_per_inch = renderer->getPixelsPerInch(); pixels_per_inch > 0)
+    {
+        auto const min_scale = pixels_per_inch * FULL_MAP_MIN_FRED_INCHES / FRED_SIZE_PIXELS;
+        max_game_w = std::max(max_game_w, static_cast<int>(area_w / min_scale));
+    }
 
     // Scale the window frame and the scoreboard so that they are about the same size on
     // the screen as in normal mode.
