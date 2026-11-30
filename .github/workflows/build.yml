@@ -274,15 +274,25 @@ jobs:
                      ENABLE_HARDENED_RUNTIME=NO \
                      SYMROOT="$GITHUB_WORKSPACE/build/xcode-macos" \
                      OBJROOT="$GITHUB_WORKSPACE/build/xcode-macos/obj" build
-          cd build/xcode-macos/Release
-          ditto -c -k --keepParent Retro-Fred.app Retro-Fred-macos-xcode.zip
 
-      - name: 'Archive app'
+      # The name of the .dmg file is the name given to hdiutil (the name of the volume that is
+      # shown when it is opened is set by -volname). The folder has the app and a link to the
+      # Applications folder, to install the app by dragging it.
+      - name: 'Create disk image'
+        run: |
+          version=$(./tools/check_version.sh --show-version | tr -d '[:space:]')
+          mkdir build/xcode-macos/dmg
+          ditto build/xcode-macos/Release/Retro-Fred.app build/xcode-macos/dmg/Retro-Fred.app
+          ln -s /Applications build/xcode-macos/dmg/Applications
+          hdiutil create -volname Retro-Fred -srcfolder build/xcode-macos/dmg -ov -format UDZO \
+                         "build/xcode-macos/Retro-Fred-$version-macos-xcode.dmg"
+
+      - name: 'Archive disk image'
         uses: actions/upload-artifact@v7
         with:
           name: retro-fred-macos-xcode
           if-no-files-found: error
-          path: build/xcode-macos/Release/Retro-Fred-macos-xcode.zip
+          path: build/xcode-macos/Retro-Fred-*-macos-xcode.dmg
 
   unique_version:
     runs-on: ubuntu-latest
