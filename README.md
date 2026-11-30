@@ -400,6 +400,16 @@ so serve the directory with a web server and open the page in a browser:
 `cmake --install build/web --prefix <DIR>` copies the four files to `<DIR>`, ready to be
 published on a web site.
 
+To create a zip file with the four files, run CPack in the build directory:
+
+```
+    cd build/web
+    cpack -G ZIP --config CPackConfig.cmake
+```
+
+The result is `build/web/Retro-Fred-<version>-Emscripten.zip`. Unpack it in a directory of
+a web server to publish the game.
+
 Notes:
 
 - The main loop blocks while it waits for events, so the program is linked with
