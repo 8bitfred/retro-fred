@@ -5,6 +5,9 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
+#ifdef SDL_PLATFORM_APPLE
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -21,6 +24,21 @@ namespace
             result |= SDL_WINDOW_FULLSCREEN;
         return result;
     }
+}
+
+SdlPlatform::SdlPlatform()
+{
+#ifdef SDL_PLATFORM_APPLE
+    // The game opens its sprites and sounds with paths relative to the working directory. An
+    // app bundle that is started from the Finder (or the Dock) starts in the root directory,
+    // and the assets are in the resources directory of the bundle: change to it. This applies
+    // to the bundles made by CMake (cpack) too, since the startup executable is the program
+    // itself, and not a script that changes to that directory.
+    if (access("sprites", F_OK) != 0)
+        if (auto const base_path = SDL_GetBasePath())
+            if (chdir(base_path) != 0)
+                SDL_Log("Cannot change to the directory %s", base_path);
+#endif
 }
 
 std::uint32_t SdlPlatform::getTicks() const
