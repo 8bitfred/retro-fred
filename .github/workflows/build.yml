@@ -152,6 +152,79 @@ jobs:
           path: |
             src/android/app/build/outputs/apk/debug/app-debug.apk
 
+  build_web:
+    name: 'Web (Emscripten) build'
+    runs-on: ubuntu-latest
+    env:
+      WEB_PREFIX: /opt/sdl3-web
+    steps:
+      - name: 'Checkout source'
+        uses: actions/checkout@v7
+
+      - name: 'Setup Emscripten'
+        uses: mymindstorm/setup-emsdk@v14
+
+      - name: 'Install Ninja'
+        run: sudo apt-get install -y ninja-build
+
+      - name: 'Download SDL3, SDL3_image and SDL3_mixer'
+        run: |
+          curl -fsSL -O https://github.com/libsdl-org/SDL/releases/download/release-${{ env.SDL_VERSION }}/SDL3-${{ env.SDL_VERSION }}.tar.gz
+          curl -fsSL -O https://github.com/libsdl-org/SDL_image/releases/download/release-${{ env.SDL_IMAGE_VERSION }}/SDL3_image-${{ env.SDL_IMAGE_VERSION }}.tar.gz
+          curl -fsSL -O https://github.com/libsdl-org/SDL_mixer/releases/download/release-${{ env.SDL_MIXER_VERSION }}/SDL3_mixer-${{ env.SDL_MIXER_VERSION }}.tar.gz
+          tar xzf SDL3-${{ env.SDL_VERSION }}.tar.gz
+          tar xzf SDL3_image-${{ env.SDL_IMAGE_VERSION }}.tar.gz
+          tar xzf SDL3_mixer-${{ env.SDL_MIXER_VERSION }}.tar.gz
+
+      # All the libraries are installed in the same prefix
+      - name: 'Build SDL3'
+        run: |
+          sudo mkdir -p "$WEB_PREFIX" && sudo chown "$USER" "$WEB_PREFIX"
+          emcmake cmake -S SDL3-${{ env.SDL_VERSION }} -B build-sdl3-web -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_INSTALL_PREFIX="$WEB_PREFIX" -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+              -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+          cmake --build build-sdl3-web
+          cmake --install build-sdl3-web
+
+      - name: 'Build SDL3_image'
+        run: |
+          emcmake cmake -S SDL3_image-${{ env.SDL_IMAGE_VERSION }} -B build-sdl3_image-web -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$WEB_PREFIX" \
+              -DCMAKE_PREFIX_PATH="$WEB_PREFIX" -DCMAKE_FIND_ROOT_PATH="$WEB_PREFIX" \
+              -DBUILD_SHARED_LIBS=OFF -DSDLIMAGE_VENDORED=OFF -DSDLIMAGE_STRICT=OFF \
+              -DSDLIMAGE_PNG_LIBPNG=OFF -DSDLIMAGE_AVIF=OFF -DSDLIMAGE_TIF=OFF \
+              -DSDLIMAGE_WEBP=OFF -DSDLIMAGE_JXL=OFF -DSDLIMAGE_SAMPLES=OFF -DSDLIMAGE_TESTS=OFF
+          cmake --build build-sdl3_image-web
+          cmake --install build-sdl3_image-web
+
+      - name: 'Build SDL3_mixer'
+        run: |
+          emcmake cmake -S SDL3_mixer-${{ env.SDL_MIXER_VERSION }} -B build-sdl3_mixer-web -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$WEB_PREFIX" \
+              -DCMAKE_PREFIX_PATH="$WEB_PREFIX" -DCMAKE_FIND_ROOT_PATH="$WEB_PREFIX" \
+              -DBUILD_SHARED_LIBS=OFF -DSDLMIXER_VENDORED=OFF -DSDLMIXER_EXAMPLES=OFF \
+              -DSDLMIXER_TESTS=OFF -DSDLMIXER_OPUS=OFF -DSDLMIXER_MOD=OFF -DSDLMIXER_MIDI=OFF \
+              -DSDLMIXER_GME=OFF -DSDLMIXER_MP3=OFF -DSDLMIXER_FLAC=OFF \
+              -DSDLMIXER_VORBIS_STB=OFF -DSDLMIXER_VORBIS_VORBISFILE=OFF -DSDLMIXER_WAVPACK=OFF
+          cmake --build build-sdl3_mixer-web
+          cmake --install build-sdl3_mixer-web
+
+      - name: 'Configure and build'
+        run: |
+          emcmake cmake -S . -B build/web -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_PREFIX_PATH="$WEB_PREFIX" -DCMAKE_FIND_ROOT_PATH="$WEB_PREFIX"
+          cmake --build build/web --verbose
+          cd build/web
+          cpack -G ZIP --config CPackConfig.cmake
+
+      - name: 'Archive web build'
+        uses: actions/upload-artifact@v7
+        with:
+          name: retro-fred-web
+          if-no-files-found: error
+          path: |
+            build/web/Retro-Fred-*.zip
+
   build_macos:
     name: 'MacOS X build (CMake)'
     runs-on: macos-latest
