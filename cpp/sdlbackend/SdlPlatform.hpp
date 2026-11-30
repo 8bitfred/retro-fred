@@ -8,7 +8,7 @@ class SdlPlatform : public Platform
     sdl::App app;
 
 public:
-    SdlPlatform() = default;
+    SdlPlatform();
 
     std::uint32_t getTicks() const override;
     std::string getPrefPath(std::string const &org, std::string const &app) const override;
