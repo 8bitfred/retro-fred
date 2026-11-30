@@ -29,7 +29,7 @@
   texture to the window as a whole, instead of scaling each sprite separately. This avoids
   artifacts (uneven pixel sizes and gaps between sprites) when the scale is not an integer.
 
-* The minimum macOS version is now 10.13, which is the minimum version supported by SDL3.
+* The minimum macOS version is now 12.0.
 
 * Android: run in full screen (immersive) mode, so the system bars no longer cover the game
   and the virtual controller on Android 15 and later.
@@ -62,6 +62,14 @@
   macOS, and runs as part of the iOS build.
 
 * Add an iOS build to the GitHub workflow.
+
+* Build the macOS app with the Xcode project (the same multi-platform target as iOS, with no
+  CMake), and add builds of it to the GitHub workflow. The macOS builds made with CMake are
+  now called macos-cmake-mk and macos-cmake-xc in the GitHub workflow.
+
+* The app finds its sprites and sounds when it is started from the Finder, in the macOS
+  bundles made with CMake or Xcode (the working directory is now the resources directory of
+  the bundle, as the CMake bundles assumed).
 
 * Full map mode: show the level-ending screen at the same scale as the scoreboard, and size
   the initial window of the desktop version for the layout with the scoreboard at the top.
