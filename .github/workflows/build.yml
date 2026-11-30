@@ -153,11 +153,11 @@ jobs:
             src/android/app/build/outputs/apk/debug/app-debug.apk
 
   build_macos:
-    name: 'MacOS X build'
+    name: 'MacOS X build (CMake)'
     runs-on: macos-latest
     env:
-      # Minimum version supported by SDL3
-      MACOSX_DEPLOYMENT_TARGET: 10.13
+      # The deployment target that the build has been tested with (see the README)
+      MACOSX_DEPLOYMENT_TARGET: 12.0
     steps:
       - name: 'Checkout source'
         uses: actions/checkout@v7
@@ -175,7 +175,7 @@ jobs:
         with:
           sdl_mixer_version: ${{ env.SDL_MIXER_VERSION }}
 
-      - name: 'Configure and build - makefiles'
+      - name: 'Configure and build - CMake makefiles'
         run: |
           mkdir -p build/makefiles
           cd build/makefiles
@@ -183,14 +183,14 @@ jobs:
           cmake --build . --verbose --config Release
           cpack -G Bundle --config ./CPackConfig.cmake
 
-      - name: 'Archive bundle - makefiles'
+      - name: 'Archive bundle - CMake makefiles'
         uses: actions/upload-artifact@v7
         with:
-          name: retro-fred-macos-mk
+          name: retro-fred-macos-cmake-mk
           if-no-files-found: error
           path: build/makefiles/Retro-Fred-*.dmg
 
-      - name: 'Configure and build - Xcode'
+      - name: 'Configure and build - CMake Xcode generator'
         run: |
           mkdir -p build/xcode
           cd build/xcode
@@ -198,10 +198,10 @@ jobs:
           cmake --build . --config Release
           cpack -G Bundle --config ./CPackConfig.cmake
 
-      - name: 'Archive bundle - xcode'
+      - name: 'Archive bundle - CMake Xcode generator'
         uses: actions/upload-artifact@v7
         with:
-          name: retro-fred-macos-xc
+          name: retro-fred-macos-cmake-xc
           if-no-files-found: error
           path: build/xcode/Retro-Fred-*.dmg
 
@@ -215,34 +215,14 @@ jobs:
       - name: 'Show Xcode version'
         run: xcodebuild -version
 
-      # Building the xcframeworks takes most of the time of the job
-      - name: 'Cache SDL3 xcframeworks'
-        id: cache-xcframeworks
-        uses: actions/cache@v6
+      - name: 'Build SDL3 xcframeworks'
+        uses: './.github/actions/setup-sdl3-xcframeworks'
         with:
-          path: |
-            ios/SDL3.xcframework
-            ios/SDL3_image.xcframework
-            ios/SDL3_mixer.xcframework
-          key: ${{ runner.os }}-ios-sdl3-${{ env.SDL_VERSION }}-${{ env.SDL_IMAGE_VERSION }}-${{ env.SDL_MIXER_VERSION }}-${{ hashFiles('ios/build-sdl3-xcframeworks.sh') }}
+          sdl_version: ${{ env.SDL_VERSION }}
+          sdl_image_version: ${{ env.SDL_IMAGE_VERSION }}
+          sdl_mixer_version: ${{ env.SDL_MIXER_VERSION }}
 
-      - name: 'Download and build SDL3 xcframeworks'
-        if: ${{ steps.cache-xcframeworks.outputs.cache-hit != 'true' }}
-        run: |
-          cd "$RUNNER_TEMP"
-          curl -fsSL -O https://github.com/libsdl-org/SDL/releases/download/release-${{ env.SDL_VERSION }}/SDL3-${{ env.SDL_VERSION }}.tar.gz
-          curl -fsSL -O https://github.com/libsdl-org/SDL_image/releases/download/release-${{ env.SDL_IMAGE_VERSION }}/SDL3_image-${{ env.SDL_IMAGE_VERSION }}.tar.gz
-          curl -fsSL -O https://github.com/libsdl-org/SDL_mixer/releases/download/release-${{ env.SDL_MIXER_VERSION }}/SDL3_mixer-${{ env.SDL_MIXER_VERSION }}.tar.gz
-          tar xzf SDL3-${{ env.SDL_VERSION }}.tar.gz
-          tar xzf SDL3_image-${{ env.SDL_IMAGE_VERSION }}.tar.gz
-          tar xzf SDL3_mixer-${{ env.SDL_MIXER_VERSION }}.tar.gz
-          cd "$GITHUB_WORKSPACE"
-          ./ios/build-sdl3-xcframeworks.sh --sdl="$RUNNER_TEMP/SDL3-${{ env.SDL_VERSION }}" \
-                                           --sdl-image="$RUNNER_TEMP/SDL3_image-${{ env.SDL_IMAGE_VERSION }}" \
-                                           --sdl-mixer="$RUNNER_TEMP/SDL3_mixer-${{ env.SDL_MIXER_VERSION }}"
-
-      # There is no signing certificate in CI: build without code signing. The project has no
-      # shared scheme, so build the target directly.
+      # There is no signing certificate in CI: build without code signing
       - name: 'Build for iOS devices'
         run: |
           xcodebuild -project ios/Retro-Fred.xcodeproj -target Retro-Fred -configuration Release \
@@ -264,6 +244,45 @@ jobs:
           name: retro-fred-ios-simulator
           if-no-files-found: error
           path: build/ios/Release-iphonesimulator/Retro-Fred-ios-simulator.zip
+
+  build_macos_xcode:
+    name: 'MacOS X build (Xcode)'
+    runs-on: macos-latest
+    steps:
+      - name: 'Checkout source'
+        uses: actions/checkout@v7
+
+      - name: 'Show Xcode version'
+        run: xcodebuild -version
+
+      - name: 'Build SDL3 xcframeworks'
+        uses: './.github/actions/setup-sdl3-xcframeworks'
+        with:
+          sdl_version: ${{ env.SDL_VERSION }}
+          sdl_image_version: ${{ env.SDL_IMAGE_VERSION }}
+          sdl_mixer_version: ${{ env.SDL_MIXER_VERSION }}
+
+      # There is no signing certificate in CI: sign the app ad hoc (without it the app does not
+      # run in Apple silicon Macs), and without the hardened runtime (which only loads libraries
+      # signed by the same team, and ad hoc signatures have none). Build for Intel and Apple
+      # silicon.
+      - name: 'Build for macOS'
+        run: |
+          xcodebuild -project ios/Retro-Fred.xcodeproj -scheme Retro-Fred -configuration Release \
+                     -destination 'generic/platform=macOS' ONLY_ACTIVE_ARCH=NO \
+                     CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+                     ENABLE_HARDENED_RUNTIME=NO \
+                     SYMROOT="$GITHUB_WORKSPACE/build/xcode-macos" \
+                     OBJROOT="$GITHUB_WORKSPACE/build/xcode-macos/obj" build
+          cd build/xcode-macos/Release
+          ditto -c -k --keepParent Retro-Fred.app Retro-Fred-macos-xcode.zip
+
+      - name: 'Archive app'
+        uses: actions/upload-artifact@v7
+        with:
+          name: retro-fred-macos-xcode
+          if-no-files-found: error
+          path: build/xcode-macos/Release/Retro-Fred-macos-xcode.zip
 
   unique_version:
     runs-on: ubuntu-latest

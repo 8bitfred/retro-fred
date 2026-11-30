@@ -1,0 +1,41 @@
+name: 'Build SDL3 xcframeworks'
+description: 'Downloads and builds the SDL3, SDL3_image and SDL3_mixer xcframeworks for iOS and macOS, in the ios directory'
+inputs:
+  sdl_version:
+    description: 'SDL3 version to build'
+    required: true
+  sdl_image_version:
+    description: 'SDL3_image version to build'
+    required: true
+  sdl_mixer_version:
+    description: 'SDL3_mixer version to build'
+    required: true
+runs:
+  using: 'composite'
+  steps:
+    # Building the xcframeworks takes most of the time of the jobs that use them
+    - name: Cache SDL3 xcframeworks
+      id: cache-xcframeworks
+      uses: actions/cache@v6
+      with:
+        path: |
+          ios/SDL3.xcframework
+          ios/SDL3_image.xcframework
+          ios/SDL3_mixer.xcframework
+        key: ${{ runner.os }}-${{ runner.arch }}-xcframeworks-${{ inputs.sdl_version }}-${{ inputs.sdl_image_version }}-${{ inputs.sdl_mixer_version }}-${{ hashFiles('ios/build-sdl3-xcframeworks.sh') }}
+
+    - if: ${{ steps.cache-xcframeworks.outputs.cache-hit != 'true' }}
+      name: Download and build SDL3 xcframeworks
+      run: |
+        cd "$RUNNER_TEMP"
+        curl -fsSL -O https://github.com/libsdl-org/SDL/releases/download/release-${{ inputs.sdl_version }}/SDL3-${{ inputs.sdl_version }}.tar.gz
+        curl -fsSL -O https://github.com/libsdl-org/SDL_image/releases/download/release-${{ inputs.sdl_image_version }}/SDL3_image-${{ inputs.sdl_image_version }}.tar.gz
+        curl -fsSL -O https://github.com/libsdl-org/SDL_mixer/releases/download/release-${{ inputs.sdl_mixer_version }}/SDL3_mixer-${{ inputs.sdl_mixer_version }}.tar.gz
+        tar xzf SDL3-${{ inputs.sdl_version }}.tar.gz
+        tar xzf SDL3_image-${{ inputs.sdl_image_version }}.tar.gz
+        tar xzf SDL3_mixer-${{ inputs.sdl_mixer_version }}.tar.gz
+        cd "$GITHUB_WORKSPACE"
+        ./ios/build-sdl3-xcframeworks.sh --sdl="$RUNNER_TEMP/SDL3-${{ inputs.sdl_version }}" \
+                                         --sdl-image="$RUNNER_TEMP/SDL3_image-${{ inputs.sdl_image_version }}" \
+                                         --sdl-mixer="$RUNNER_TEMP/SDL3_mixer-${{ inputs.sdl_mixer_version }}"
+      shell: bash
