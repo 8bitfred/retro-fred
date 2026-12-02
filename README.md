@@ -174,6 +174,42 @@ To build the project using Android Studio:
 
   * Select Build | Make Project
 
+### Signed bundle
+
+The Play Store needs an Android App Bundle (.aab) signed with your own key. The release
+build is signed if the following environment variables are set (the key is never stored in
+the repository); otherwise it is left unsigned:
+
+  * `ANDROID_KEYSTORE_FILE`: path of the keystore file
+  * `ANDROID_KEYSTORE_PASSWORD`: password of the keystore
+  * `ANDROID_KEY_ALIAS`: alias of the key in the keystore
+  * `ANDROID_KEY_PASSWORD`: password of the key
+
+To create a keystore (only needed once, keep it and its passwords in a safe place: if you
+lose the key you cannot publish updates of the app):
+
+```
+    keytool -genkeypair -v -keystore release.keystore -alias <KEY_ALIAS> \
+        -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Then build the bundle, after setting up the project as described above:
+
+```
+    ANDROID_KEYSTORE_FILE=<PATH>/release.keystore ANDROID_KEYSTORE_PASSWORD=<PASSWORD> \
+        ANDROID_KEY_ALIAS=<KEY_ALIAS> ANDROID_KEY_PASSWORD=<PASSWORD> \
+        JAVA_HOME=<JAVA_HOME> ANDROID_HOME=<ANDROID_HOME> ./android/gradlew bundleRelease
+```
+
+The bundle is android/app/build/outputs/bundle/release/app-release.aab. In Android Studio
+you can use Build | Generate Signed App Bundle / APK... instead.
+
+The GitHub workflow builds the signed bundle if the repository has the secrets
+`ANDROID_KEYSTORE_BASE64` (the keystore file encoded with `base64 -w0 release.keystore`),
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`, and it
+archives it as the `retro-fred-android-bundle` artifact. Without the secrets (for example in
+pull requests from forks) the bundle is skipped.
+
 
 ## Windows - Visual Studio
 
