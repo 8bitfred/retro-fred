@@ -303,8 +303,11 @@ currently fails to archive all the required .dlls:
 
 The game can be deployed to macOS 12.0 and newer. The build has been tested with a deployment
 target of 12.0, using Xcode 27.2. The game builds with this deployment target by default, and
-the commands below set it for the libraries. You can also build the macOS app using the Xcode
-project, see the section "MacOS X - Xcode project".
+the CMake commands below set it for the libraries. The app can be built with CMake or with
+Xcode, see the subsections below, and the .dmg file with the app can be signed (see "Signing the
+.dmg file").
+
+### CMake
 
 First you need to build and install the SDL3, SDL3_image and SDL3_mixer libraries from their
 source distributions. Replace <SDL3_SOURCE>, <SDL3_IMAGE_SOURCE> and <SDL3_MIXER_SOURCE> with the
@@ -365,6 +368,197 @@ Note that the generated .dmg file and the .app bundle inside are not signed, so 
 not run if you transfer them to a different machine. To be able to run in a different
 machine you need to copy the .app directory to a separate directory, then use `xattr -c
 Retro-Fred.app` to clear the attributes, which should allow the executable to run.
+
+### Xcode
+
+The Retro-Fred target of the Xcode project in the ios directory is a multi-platform target: it
+builds the macOS app, which can be built and run directly from Xcode, without CMake (the CMake
+builds above still work), and the iOS app (see the iOS section below). The target uses the SDL3,
+SDL3_image and SDL3_mixer libraries packaged as xcframeworks, which contain the binaries for
+macOS (arm64 and x86_64), iOS devices (arm64) and the iOS simulator (arm64 and x86_64). The
+macOS app is universal (Apple silicon and Intel), and can be deployed to macOS 12.0 and newer.
+
+  1) Unpack the source distributions of SDL3, SDL3_image and SDL3_mixer, and clone the
+     repository:
+
+```
+    cd <work_directory>
+    tar xf SDL3-<version>.tar.gz
+    tar xf SDL3_image-<version>.tar.gz
+    tar xf SDL3_mixer-<version>.tar.gz
+    git clone <repository> retro-fred
+```
+
+  2) Build the xcframeworks. Replace <SDL3_SOURCE>, <SDL3_IMAGE_SOURCE> and
+     <SDL3_MIXER_SOURCE> with the directories of the source distributions:
+
+```
+    cd retro-fred
+    ./ios/build-sdl3-xcframeworks.sh --sdl=<SDL3_SOURCE> \
+                                     --sdl-image=<SDL3_IMAGE_SOURCE> \
+                                     --sdl-mixer=<SDL3_MIXER_SOURCE>
+```
+
+     This archives each library with the Xcode projects included in its source distribution
+     (Xcode/SDL/SDL.xcodeproj, Xcode/SDL_image.xcodeproj and Xcode/SDL_mixer.xcodeproj),
+     and leaves SDL3.xcframework, SDL3_image.xcframework and SDL3_mixer.xcframework in the
+     ios directory, where the Retro-Fred project expects them (they are ignored by git).
+     Intermediate files go to build/xcode-sdl3. Set the IOS_DEPLOYMENT_TARGET and
+     MACOS_DEPLOYMENT_TARGET environment variables if you change the deployment targets of the
+     app (iOS 15.6 and macOS 12.0 by default: current versions of Xcode do not build for older
+     versions).
+
+     The script does not use the SDL3.xcframework targets of the SDL Xcode projects, because
+     they also build the tvOS version, which needs an SDK that is not installed with Xcode by
+     default. SDL3_image and SDL3_mixer link against a stub SDL3.framework included in their
+     source distributions, so (unlike with SDL2) there is no need to add SDL3 to their
+     projects.
+
+  3) Open ios/Retro-Fred.xcodeproj with Xcode. In Signing & Capabilities, select your
+     development team (you need an Apple account in Xcode → Settings → Apple Accounts).
+
+  4) Select "My Mac" as the run destination, and Product → Run. To build for distribution
+     select "Any Mac" and Product → Archive, then Distribute App (Developer ID with
+     notarization, for distribution outside of the App Store).
+
+To build the app from the command line, without signing, replace <SIGNING> with the options
+below:
+
+```
+    xcodebuild -project ios/Retro-Fred.xcodeproj -scheme Retro-Fred -configuration Release \
+               -destination 'generic/platform=macOS' ONLY_ACTIVE_ARCH=NO <SIGNING> build
+```
+
+Use `CODE_SIGNING_ALLOWED=NO` to build an app that is not signed (it does not run in Apple
+silicon Macs), or `CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+ENABLE_HARDENED_RUNTIME=NO` to sign it ad hoc. The hardened runtime (which is enabled in the
+project, and required to notarize the app) only loads libraries signed by the same team, so
+an ad hoc signed app needs it disabled. The built app is in the products directory of the
+build (add `SYMROOT=<directory>` to choose it).
+
+The game opens its sprites and sounds with paths relative to the working directory: when the
+sprites are not in the working directory (the usual case for an app started from the Finder)
+it changes to the directory of the resources of the app bundle.
+
+### Signing the .dmg file
+
+To distribute the app in a .dmg file that macOS opens without warnings when it is downloaded,
+the app must be signed with a "Developer ID Application" certificate (with the hardened runtime
+and a secure timestamp), and the .dmg file must be signed, notarized by Apple (an automatic scan
+for malware) and stapled (the notarization ticket is attached to the file, so it also works
+without a network connection). This needs a paid Apple Developer Program membership. A .dmg
+file that is not notarized is blocked by macOS when it is downloaded, even if it is signed.
+
+To do it on your Mac:
+
+  1) Create the certificate in Xcode (Settings → Accounts → Manage Certificates → + →
+     Developer ID Application). `security find-identity -v -p codesigning` lists the
+     certificates and their names, which look like "Developer ID Application: <name> (<team>)".
+
+  2) Store the credentials for the notarization (once), using an app-specific password
+     (https://appleid.apple.com) or an App Store Connect API key:
+
+```
+    xcrun notarytool store-credentials retro-fred-notary --apple-id <apple_id> \
+        --team-id <team> --password <app_specific_password>
+```
+
+  3) Build the app signed with the certificate, and create the .dmg file (see the commands to
+     build the app above, with these options instead of the ones to sign it ad hoc):
+
+```
+    xcodebuild -project ios/Retro-Fred.xcodeproj -scheme Retro-Fred -configuration Release \
+        -destination 'generic/platform=macOS' ONLY_ACTIVE_ARCH=NO \
+        CODE_SIGN_IDENTITY="Developer ID Application: <name> (<team>)" \
+        CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=<team> ENABLE_HARDENED_RUNTIME=YES \
+        OTHER_CODE_SIGN_FLAGS=--timestamp CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+        SYMROOT=build/xcode-macos build
+
+    mkdir build/xcode-macos/dmg
+    ditto build/xcode-macos/Release/Retro-Fred.app build/xcode-macos/dmg/Retro-Fred.app
+    ln -s /Applications build/xcode-macos/dmg/Applications
+    hdiutil create -volname Retro-Fred -srcfolder build/xcode-macos/dmg -ov -format UDZO \
+        build/xcode-macos/Retro-Fred.dmg
+```
+
+  4) Sign, notarize and staple the .dmg file with tools/sign_macos_dmg.sh (it waits for the
+     notarization, which can take a few minutes, and shows the log if it is rejected). Use
+     `--notary-key=<file.p8> --notary-key-id=<id> --notary-issuer=<id>` instead of
+     `--notary-profile` to use an API key, and `--skip-notarize` to only sign the file:
+
+```
+    tools/sign_macos_dmg.sh --identity="Developer ID Application: <name> (<team>)" \
+        --notary-profile=retro-fred-notary build/xcode-macos/Retro-Fred.dmg
+```
+
+  5) Check the result. `spctl` should say "accepted" with source "Notarized Developer ID",
+     and `stapler` that the ticket is valid:
+
+```
+    spctl -a -t open --context context:primary-signature -v build/xcode-macos/Retro-Fred.dmg
+    xcrun stapler validate build/xcode-macos/Retro-Fred.dmg
+```
+
+The "MacOS X build (Xcode)" job of the GitHub workflow does the same steps if the following
+secrets are defined in the repository (Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+|---|---|
+| `MACOS_CERTIFICATE` | The Developer ID Application certificate with its private key, exported as a .p12 file (in Keychain Access: My Certificates, right click on the certificate, Export), and encoded with `base64 -i certificate.p12 \| pbcopy` |
+| `MACOS_CERTIFICATE_PASSWORD` | The password chosen when exporting the .p12 file |
+| `NOTARY_API_KEY` | The contents of the .p8 file of an App Store Connect API key (App Store Connect → Users and Access → Integrations → Team Keys, with the Developer role). The file can only be downloaded once |
+| `NOTARY_API_KEY_ID` | The key ID of the API key |
+| `NOTARY_API_ISSUER_ID` | The issuer ID, shown above the list of keys |
+
+If `MACOS_CERTIFICATE` is not defined (for example in pull requests from forks, which do not
+have access to the secrets) the job signs the app ad hoc and does not sign the .dmg file, as
+before. If it is defined but the notarization key is not, the .dmg file is signed but not
+notarized, and the job shows a warning. The certificate is imported into a temporary keychain
+that is deleted at the end of the job. Keep in mind that the workflow has access to the secrets
+in the branches of the repository, so everybody who can push branches can use the certificate.
+The .dmg files made with CMake are not signed.
+
+## iOS
+
+The iOS build uses the same Xcode project in the ios directory as the macOS app, and the same
+SDL3 xcframeworks. It has been tested with Xcode 27.2 and the iOS 27.2 SDK. The game can be
+deployed to iOS 15.6 and newer (current versions of Xcode do not support deployment targets
+older than iOS 15.0).
+
+  1) Build the xcframeworks, following steps 1 and 2 of the "Xcode" subsection of the MacOS X
+     section above. Set the IOS_DEPLOYMENT_TARGET environment variable if you change the
+     deployment target of the app.
+
+  2) Open ios/Retro-Fred.xcodeproj with Xcode. In Signing & Capabilities, select your
+     development team (you need an Apple account in Xcode → Settings → Apple Accounts).
+
+  3) Select a simulator or a device as the run destination, and Product → Run. To build for
+     distribution, select "Any iOS Device (arm64)" and Product → Archive.
+
+Notes:
+
+  * The C++ sources and the assets are included as folder references (synchronized groups),
+    so new source files are picked up automatically. Files that are not part of the app
+    (CMakeLists.txt files, autofred.cpp, sandbox.cpp and the Windows resources) are
+    excluded in the File Inspector (Target Membership). The SDL3 headers are found inside
+    the xcframeworks, and the Header Search Paths only point to the cpp directory.
+
+  * build_config.hpp is generated by a Run Script build phase from cpp/build_config.hpp.in,
+    using the version in the project() command of the top level CMakeLists.txt. CMake is not
+    needed for the iOS and macOS builds. The marketing version of the app (MARKETING_VERSION) is
+    separate, and must be updated by hand.
+
+  * SDL3 implements main() in the SDL3/SDL_main.h header included by main.cpp, so the app does
+    not need its own main() for iOS (SDL2 needed an iosmain.m file calling SDL_UIKitRunApp()).
+
+  * SDL3 uses the UIScene life cycle, which is required by recent iOS SDKs. The scene
+    configuration (SDLSceneConfiguration, using SDL's SDLUIKitSceneDelegate class) is in
+    ios/Retro-Fred/Info.plist, which Xcode merges with the keys that it generates from the
+    build settings. The app has no main storyboard, since SDL creates its own window, and the
+    launch screen is an empty one generated by Xcode (UILaunchScreen).
+
+  * For more details see docs/README-ios.md in the SDL3 source distribution
+    (https://github.com/libsdl-org/SDL/blob/release-3.4.x/docs/README-ios.md).
 
 ## Web (Emscripten)
 
@@ -461,108 +655,3 @@ Notes:
 - The virtual controller is enabled if the browser reports a touch screen
   (`navigator.maxTouchPoints > 0`).
 - The page template is in `emscripten/shell.html`.
-
-## iOS
-
-The iOS build uses the Xcode project in the ios directory, and the SDL3, SDL3_image and
-SDL3_mixer libraries packaged as xcframeworks, which contain the device (arm64), simulator
-(arm64 and x86_64) and macOS (arm64 and x86_64) binaries. It has been tested with Xcode 27.2
-and the iOS 27.2 SDK. The same project also builds the macOS app (see the next section).
-The game can be deployed to iOS 15.6 and newer (current versions of Xcode do not support
-deployment targets older than iOS 15.0).
-
-  1) Unpack the source distributions of SDL3, SDL3_image and SDL3_mixer, and clone the
-     repository:
-
-```
-    cd <work_directory>
-    tar xf SDL3-<version>.tar.gz
-    tar xf SDL3_image-<version>.tar.gz
-    tar xf SDL3_mixer-<version>.tar.gz
-    git clone <repository> retro-fred
-```
-
-  2) Build the xcframeworks. Replace <SDL3_SOURCE>, <SDL3_IMAGE_SOURCE> and
-     <SDL3_MIXER_SOURCE> with the directories of the source distributions:
-
-```
-    cd retro-fred
-    ./ios/build-sdl3-xcframeworks.sh --sdl=<SDL3_SOURCE> \
-                                     --sdl-image=<SDL3_IMAGE_SOURCE> \
-                                     --sdl-mixer=<SDL3_MIXER_SOURCE>
-```
-
-     This archives each library with the Xcode projects included in its source distribution
-     (Xcode/SDL/SDL.xcodeproj, Xcode/SDL_image.xcodeproj and Xcode/SDL_mixer.xcodeproj),
-     and leaves SDL3.xcframework, SDL3_image.xcframework and SDL3_mixer.xcframework in the
-     ios directory, where the Retro-Fred project expects them (they are ignored by git).
-     Intermediate files go to build/xcode-sdl3. Set the IOS_DEPLOYMENT_TARGET and
-     MACOS_DEPLOYMENT_TARGET environment variables if you change the deployment targets of the
-     app (iOS 15.6 and macOS 12.0 by default: current versions of Xcode do not build for older
-     versions).
-
-     The script does not use the SDL3.xcframework targets of the SDL Xcode projects, because
-     they also build the tvOS version, which needs an SDK that is not installed with Xcode by
-     default. SDL3_image and SDL3_mixer link against a stub SDL3.framework included in their
-     source distributions, so (unlike with SDL2) there is no need to add SDL3 to their
-     projects.
-
-  3) Open ios/Retro-Fred.xcodeproj with Xcode. In Signing & Capabilities, select your
-     development team (you need an Apple account in Xcode → Settings → Apple Accounts).
-
-  4) Select a simulator or a device as the run destination, and Product → Run. To build for
-     distribution, select "Any iOS Device (arm64)" and Product → Archive.
-
-Notes:
-
-  * The C++ sources and the assets are included as folder references (synchronized groups),
-    so new source files are picked up automatically. Files that are not part of the app
-    (CMakeLists.txt files, autofred.cpp, sandbox.cpp and the Windows resources) are
-    excluded in the File Inspector (Target Membership). The SDL3 headers are found inside
-    the xcframeworks, and the Header Search Paths only point to the cpp directory.
-
-  * build_config.hpp is generated by a Run Script build phase from cpp/build_config.hpp.in,
-    using the version in the project() command of the top level CMakeLists.txt. CMake is not
-    needed for the iOS and macOS builds. The marketing version of the app (MARKETING_VERSION) is
-    separate, and must be updated by hand.
-
-  * SDL3 implements main() in the SDL3/SDL_main.h header included by main.cpp, so the app does
-    not need its own main() for iOS (SDL2 needed an iosmain.m file calling SDL_UIKitRunApp()).
-
-  * SDL3 uses the UIScene life cycle, which is required by recent iOS SDKs. The scene
-    configuration (SDLSceneConfiguration, using SDL's SDLUIKitSceneDelegate class) is in
-    ios/Retro-Fred/Info.plist, which Xcode merges with the keys that it generates from the
-    build settings. The app has no main storyboard, since SDL creates its own window, and the
-    launch screen is an empty one generated by Xcode (UILaunchScreen).
-
-  * For more details see docs/README-ios.md in the SDL3 source distribution
-    (https://github.com/libsdl-org/SDL/blob/release-3.4.x/docs/README-ios.md).
-
-## MacOS X - Xcode project
-
-The Retro-Fred target of the Xcode project in the ios directory is a multi-platform target: it
-builds the iOS app and also a native macOS app, which can be built and run directly from
-Xcode, without CMake (the CMake builds in the MacOS X section above still work). Follow steps
-1 to 3 of the iOS section (the xcframeworks include the macOS libraries), then select "My Mac"
-as the run destination and Product → Run. To build for distribution select "Any Mac" and
-Product → Archive, then Distribute App (Developer ID with notarization, for distribution
-outside of the App Store).
-
-The app is universal (Apple silicon and Intel), and can be deployed to macOS 12.0 and newer.
-To build it from the command line, without signing, replace <SIGNING> with the options below:
-
-```
-    xcodebuild -project ios/Retro-Fred.xcodeproj -scheme Retro-Fred -configuration Release \
-               -destination 'generic/platform=macOS' ONLY_ACTIVE_ARCH=NO <SIGNING> build
-```
-
-Use `CODE_SIGNING_ALLOWED=NO` to build an app that is not signed (it does not run in Apple
-silicon Macs), or `CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
-ENABLE_HARDENED_RUNTIME=NO` to sign it ad hoc. The hardened runtime (which is enabled in the
-project, and required to notarize the app) only loads libraries signed by the same team, so
-an ad hoc signed app needs it disabled. The built app is in the products directory of the
-build (add `SYMROOT=<directory>` to choose it).
-
-The game opens its sprites and sounds with paths relative to the working directory: when the
-sprites are not in the working directory (the usual case for an app started from the Finder)
-it changes to the directory of the resources of the app bundle.

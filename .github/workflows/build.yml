@@ -351,6 +351,12 @@ jobs:
   build_macos_xcode:
     name: 'MacOS X build (Xcode)'
     runs-on: macos-latest
+    env:
+      # The app and the disk image are signed with a Developer ID certificate if the secret
+      # with the certificate is defined, and the disk image is notarized if the secret with the
+      # notarization key is defined (see the README). Otherwise the app is signed ad hoc.
+      SIGN_MACOS: ${{ secrets.MACOS_CERTIFICATE != '' }}
+      NOTARIZE_MACOS: ${{ secrets.NOTARY_API_KEY != '' }}
     steps:
       - name: 'Checkout source'
         uses: actions/checkout@v7
@@ -365,18 +371,74 @@ jobs:
           sdl_image_version: ${{ env.SDL_IMAGE_VERSION }}
           sdl_mixer_version: ${{ env.SDL_MIXER_VERSION }}
 
-      # There is no signing certificate in CI: sign the app ad hoc (without it the app does not
-      # run in Apple silicon Macs), and without the hardened runtime (which only loads libraries
-      # signed by the same team, and ad hoc signatures have none). Build for Intel and Apple
-      # silicon.
-      - name: 'Build for macOS'
+      # The certificate goes to a temporary keychain that is deleted at the end of the job
+      - name: 'Import the signing certificate'
+        id: signing
+        if: ${{ env.SIGN_MACOS == 'true' }}
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
         run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(uuidgen)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$MACOS_CERTIFICATE_PASSWORD" \
+                   -f pkcs12 -k "$keychain" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          line=$(security find-identity -v -p codesigning "$keychain" | grep "Developer ID Application" | head -1 || true)
+          if [ -z "$line" ]; then
+              echo "::error title=No signing identity::The certificate is not a valid Developer ID Application certificate"
+              exit 1
+          fi
+          # The identity is the hash of the certificate, and the team is in its name
+          echo "identity=$(echo "$line" | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          echo "team=$(echo "$line" | sed -E 's/.*\(([A-Z0-9]+)\)".*/\1/')" >> "$GITHUB_OUTPUT"
+
+      # Without a certificate sign the app ad hoc (without it the app does not run in Apple
+      # silicon Macs), and without the hardened runtime (which only loads libraries signed by
+      # the same team, and ad hoc signatures have none). With a certificate the app has the
+      # hardened runtime and a secure timestamp, which are required to notarize it. Build for
+      # Intel and Apple silicon.
+      - name: 'Build for macOS'
+        env:
+          SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+          SIGN_TEAM: ${{ steps.signing.outputs.team }}
+        run: |
+          if [ "$SIGN_MACOS" = true ]; then
+              signing=(CODE_SIGN_IDENTITY="$SIGN_IDENTITY" CODE_SIGN_STYLE=Manual
+                       DEVELOPMENT_TEAM="$SIGN_TEAM" ENABLE_HARDENED_RUNTIME=YES
+                       OTHER_CODE_SIGN_FLAGS=--timestamp CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO)
+          else
+              signing=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+                       ENABLE_HARDENED_RUNTIME=NO)
+          fi
           xcodebuild -project ios/Retro-Fred.xcodeproj -scheme Retro-Fred -configuration Release \
                      -destination 'generic/platform=macOS' ONLY_ACTIVE_ARCH=NO \
-                     CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-                     ENABLE_HARDENED_RUNTIME=NO \
+                     "${signing[@]}" \
                      SYMROOT="$GITHUB_WORKSPACE/build/xcode-macos" \
                      OBJROOT="$GITHUB_WORKSPACE/build/xcode-macos/obj" build
+
+      # Check now what the notarization needs, instead of waiting for it to be rejected
+      - name: 'Check the signature of the app'
+        if: ${{ env.SIGN_MACOS == 'true' }}
+        run: |
+          app=build/xcode-macos/Release/Retro-Fred.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          for item in "$app" "$app"/Contents/Frameworks/*.framework; do
+              info=$(codesign -d --verbose=2 "$item" 2>&1)
+              echo "$info" | grep -q "Authority=Developer ID Application" || { echo "::error::$item is not signed with a Developer ID certificate"; exit 1; }
+              echo "$info" | grep -q "flags=.*runtime" || { echo "::error::$item does not have the hardened runtime"; exit 1; }
+              echo "$info" | grep -q "^Timestamp=" || { echo "::error::$item does not have a secure timestamp"; exit 1; }
+          done
+          if codesign -d --entitlements - "$app" 2>&1 | grep -q "get-task-allow"; then
+              echo "::error::The app has the get-task-allow entitlement, which is rejected by the notarization"
+              exit 1
+          fi
 
       # The name of the .dmg file is the name given to hdiutil (the name of the volume that is
       # shown when it is opened is set by -volname). The folder has the app and a link to the
@@ -389,6 +451,32 @@ jobs:
           ln -s /Applications build/xcode-macos/dmg/Applications
           hdiutil create -volname Retro-Fred -srcfolder build/xcode-macos/dmg -ov -format UDZO \
                          "build/xcode-macos/Retro-Fred-$version-macos-xcode.dmg"
+
+      - name: 'Sign and notarize the disk image'
+        if: ${{ env.SIGN_MACOS == 'true' }}
+        env:
+          SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+          NOTARY_API_KEY: ${{ secrets.NOTARY_API_KEY }}
+          NOTARY_API_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          NOTARY_API_ISSUER_ID: ${{ secrets.NOTARY_API_ISSUER_ID }}
+        run: |
+          dmg=$(ls build/xcode-macos/Retro-Fred-*-macos-xcode.dmg)
+          if [ "$NOTARIZE_MACOS" = true ]; then
+              echo "$NOTARY_API_KEY" > "$RUNNER_TEMP/notary_key.p8"
+              ./tools/sign_macos_dmg.sh --identity="$SIGN_IDENTITY" \
+                  --notary-key="$RUNNER_TEMP/notary_key.p8" \
+                  --notary-key-id="$NOTARY_API_KEY_ID" \
+                  --notary-issuer="$NOTARY_API_ISSUER_ID" "$dmg"
+          else
+              echo "::warning title=Not notarized::The secrets with the notarization key are not defined: the disk image is signed, but macOS will not trust it"
+              ./tools/sign_macos_dmg.sh --identity="$SIGN_IDENTITY" --skip-notarize "$dmg"
+          fi
+
+      - name: 'Remove the signing certificate'
+        if: ${{ always() && env.SIGN_MACOS == 'true' }}
+        run: |
+          rm -f "$RUNNER_TEMP/notary_key.p8" "$RUNNER_TEMP/certificate.p12"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
 
       - name: 'Archive disk image'
         uses: actions/upload-artifact@v7
