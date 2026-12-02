@@ -152,6 +152,36 @@ jobs:
           path: |
             src/android/app/build/outputs/apk/debug/app-debug.apk
 
+      # The signing key is stored in repository secrets, which are not available to pull
+      # requests from forks: skip the signed bundle in that case.
+      - name: 'Build signed bundle'
+        id: signed_bundle
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No signing key available, skipping the signed bundle"
+            exit 0
+          fi
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_FILE"
+          cd src
+          ./android/gradlew bundleRelease
+          rm -f "$ANDROID_KEYSTORE_FILE"
+          echo "built=true" >> "$GITHUB_OUTPUT"
+
+      - name: 'Archive signed bundle'
+        if: ${{ steps.signed_bundle.outputs.built == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: retro-fred-android-bundle
+          if-no-files-found: error
+          path: |
+            src/android/app/build/outputs/bundle/release/app-release.aab
+
   build_web:
     name: 'Web (Emscripten) build'
     runs-on: ubuntu-latest
