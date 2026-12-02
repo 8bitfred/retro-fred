@@ -1,13 +1,25 @@
 # 1.2.0
 
-* Add a web version, built with Emscripten (see the README). The configuration and the
-  high scores are stored in the browser. The web build can be packed in a zip file with
-  CPack, and the GitHub workflow builds it.
+* Move all SDL-specific code into a new `sdlbackend` library, behind abstract
+  rendering/audio/input interfaces owned by `fredcore`. The rest of the codebase
+  (`fredcore`, `fredgame`, `Application`) no longer depends on SDL directly, which makes it
+  possible to support a different graphics/sound backend in the future. No user-visible
+  behavior change.
 
-* Android: build with SDL3 3.4, SDL3_image 3.4 and SDL3_mixer 3.2 (previously SDL2). The
+* Build with SDL3 3.4, SDL3_image 3.4 and SDL3_mixer 3.2 (previously SDL2). The
   minimum Android version is now 5.0 (API 21), and the target is API 37 (Android 17). The
   SDL2 AAudio buffer size patch is no longer needed. The native libraries are now built with
   NDK 28, which aligns them for devices with 16 KB memory pages.
+
+  The minimum macOS version is now 12.0. The SDL3 libraries are built as xcframeworks with
+  `ios/build-sdl3-xcframeworks.sh`, the app uses the UIScene life cycle, and the minimum iOS version is 15.6.
+
+* Android: run in full screen (immersive) mode, so the system bars no longer cover the game
+  and the virtual controller on Android 15 and later.
+
+* Draw each frame of the game to a texture with the size of the game window, and scale the
+  texture to the window as a whole, instead of scaling each sprite separately. This avoids
+  artifacts (uneven pixel sizes and gaps between sprites) when the scale is not an integer.
 
 * Add a "Full map mode" option to the options menu and the in-game menu, which can be changed
   while the game is running and is saved in the configuration file. In the desktop version the window is resized
@@ -26,31 +38,11 @@
   version these options do not change it). The full map and full size modes are mutually
   exclusive.
 
-* Draw each frame of the game to a texture with the size of the game window, and scale the
-  texture to the window as a whole, instead of scaling each sprite separately. This avoids
-  artifacts (uneven pixel sizes and gaps between sprites) when the scale is not an integer.
-
-* The minimum macOS version is now 12.0.
-
-* Android: run in full screen (immersive) mode, so the system bars no longer cover the game
-  and the virtual controller on Android 15 and later.
+* Add a web version, built with Emscripten (see the README). The configuration and the
+  high scores are stored in the browser.
 
 * Fix the position of the intro screens (splash, menus, high scores) when the window does
   not have the same aspect ratio as the game, e.g. on phones: they were not centered.
-
-* Add SDL hint to avoid detecting accelerometer devices are joysticks.
-
-* Use the controller API if a joystick is detected as a controller.
-
-* Move all SDL-specific code into a new `sdlbackend` library, behind abstract
-  rendering/audio/input interfaces owned by `fredcore`. The rest of the codebase
-  (`fredcore`, `fredgame`, `Application`) no longer depends on SDL directly, which makes it
-  possible to support a different graphics/sound backend in the future. No user-visible
-  behavior change.
-
-* iOS: build with SDL3 (previously SDL2) and current versions of Xcode. The SDL3 libraries
-  are built as xcframeworks with `ios/build-sdl3-xcframeworks.sh`, the app uses the UIScene
-  life cycle, and the minimum iOS version is 15.6.
 
 * Lay out the game and the virtual controller in the safe area of the screen, so that they
   are not covered by the status bar, camera notch, rounded corners or home indicator of
@@ -62,18 +54,15 @@
 * `check_version.sh` also checks the version of the iOS app (`MARKETING_VERSION`), runs on
   macOS, and runs as part of the iOS build.
 
-* Add an iOS build to the GitHub workflow.
+* GitHub workflows: add iOS build; add Xcode based MacOS build.
 
-* Build the macOS app with the Xcode project (the same multi-platform target as iOS, with no
-  CMake), and add builds of it to the GitHub workflow. The macOS builds made with CMake are
-  now called macos-cmake-mk and macos-cmake-xc in the GitHub workflow.
-
-* The app finds its sprites and sounds when it is started from the Finder, in the macOS
+* MacOS: The app finds its sprites and sounds when it is started from the Finder, in the macOS
   bundles made with CMake or Xcode (the working directory is now the resources directory of
   the bundle, as the CMake bundles assumed).
 
-* Full map mode: show the level-ending screen at the same scale as the scoreboard, and size
-  the initial window of the desktop version for the layout with the scoreboard at the top.
+* Add a web version, built with Emscripten (see the README). The configuration and the
+  high scores are stored in the browser. The web build can be packed in a zip file with
+  CPack, and the GitHub workflow builds it.
 
 # 1.1.2
 
