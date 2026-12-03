@@ -92,6 +92,25 @@ jobs:
           cd build\win32
           cpack -G ZIP --config CPackConfig.cmake
 
+      # The package is not signed: the Microsoft Store signs it when it is published. The
+      # identity name and publisher are the values assigned to the app in the Partner Center,
+      # set in the repository variables MSIX_IDENTITY_NAME and MSIX_PUBLISHER.
+      - name: 'Create the MSIX package - 64 bit'
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME || '8bitfred.RetroFred' }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=8bitfred' }}
+        run: |
+          $version = (Get-Content build\win64\version -Raw).Trim()
+          ./tools/make_msix.ps1 -BuildDir build\win64 -Output "build\win64\Retro-Fred-$version-win64.msix" `
+              -Architecture x64 -IdentityName $env:MSIX_IDENTITY_NAME -Publisher $env:MSIX_PUBLISHER
+
+      - name: 'Archive MSIX package'
+        uses: actions/upload-artifact@v7
+        with:
+          name: retro-fred-win-msix
+          if-no-files-found: error
+          path: build/win64/Retro-Fred-*-win64.msix
+
       - name: 'Archive binaries'
         uses: actions/upload-artifact@v7
         with:
