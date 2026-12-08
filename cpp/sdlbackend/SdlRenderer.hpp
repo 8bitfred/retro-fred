@@ -3,6 +3,7 @@
 #include "platform/Renderer.hpp"
 #include "sdl_raii.hpp"
 #include <optional>
+#include <string>
 
 // A Renderer backed by an SDL window + renderer (on-screen), or by an SDL software
 // renderer bound to an in-memory surface (offscreen, for frame capture).
@@ -11,6 +12,8 @@ class SdlRenderer : public Renderer
     sdl::WindowPtr window;
     sdl::RendererPtr renderer;
     sdl::SurfacePtr offscreen_surface;
+    // Directory that contains the assets, with a trailing separator (or empty)
+    std::string assets_dir;
 
     // Renderer::setViewport() is documented (and used by DisplayConfig) as taking a rect in
     // raw, scale-independent pixels -- matching SDL2's behavior. SDL3 instead multiplies the
@@ -25,10 +28,12 @@ class SdlRenderer : public Renderer
     void applyViewport();
 
 public:
-    SdlRenderer(sdl::WindowPtr window, sdl::RendererPtr renderer)
-        : window(std::move(window)), renderer(std::move(renderer)) {}
-    SdlRenderer(sdl::SurfacePtr surface, sdl::RendererPtr renderer)
-        : renderer(std::move(renderer)), offscreen_surface(std::move(surface)) {}
+    SdlRenderer(sdl::WindowPtr window, sdl::RendererPtr renderer, std::string assets_dir)
+        : window(std::move(window)), renderer(std::move(renderer)),
+          assets_dir(std::move(assets_dir)) {}
+    SdlRenderer(sdl::SurfacePtr surface, sdl::RendererPtr renderer, std::string assets_dir)
+        : renderer(std::move(renderer)), offscreen_surface(std::move(surface)),
+          assets_dir(std::move(assets_dir)) {}
 
     std::unique_ptr<Texture> loadTexture(std::string const &path) override;
     std::unique_ptr<Surface> loadSurface(std::string const &path) override;

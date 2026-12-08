@@ -67,8 +67,12 @@ To run, from the `retro-fred/build` directory:
     ./cpp/retro-fred
 ```
 
-Note that the executable will expect to find subdirectories sprites and sounds in the
-current working directory.
+The executable looks for the subdirectories sprites and sounds in the directory of the
+executable, in its parent directories (which finds them in the build directory), and in the
+current directory. If you move the executable somewhere else, set the environment variable
+`RETRO_FRED_ASSETS` to the directory that contains them. In the web and Android
+versions the files are packed with the program, and in the macOS and iOS bundles they are in
+the resources directory of the bundle.
 
 Use option --help to get a list of configuration options.
 

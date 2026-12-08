@@ -1,5 +1,10 @@
 # 1.2.0
 
+* Find the sprites and sounds relative to the directory of the executable (and its parent
+  directories, and the current directory) instead of only the current directory, so the game
+  starts from a launcher, a shortcut or a package. The environment variable
+  RETRO_FRED_ASSETS overrides the location.
+
 * Move all SDL-specific code into a new `sdlbackend` library, behind abstract
   rendering/audio/input interfaces owned by `fredcore`. The rest of the codebase
   (`fredcore`, `fredgame`, `Application`) no longer depends on SDL directly, which makes it
