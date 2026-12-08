@@ -20,7 +20,7 @@ env:
 
 jobs:
   build_linux:
-    name: 'Linux build'
+    name: 'Linux build (latest Ubuntu)'
     runs-on: ubuntu-latest
     steps:
       - name: 'Checkout source'
@@ -43,6 +43,65 @@ jobs:
           cmake --build build --verbose
           cd build
           cpack -G TGZ --config CPackConfig.cmake
+
+      - name: 'Archive binaries'
+        uses: actions/upload-artifact@v7
+        with:
+          name: retro-fred-linux-latest
+          if-no-files-found: error
+          path: |
+            build/version
+            build/Retro-Fred-*-Linux.tar.gz
+
+  build_linux_static:
+    name: 'Linux build (static, Ubuntu 22.04)'
+    # The binary needs the C library of the runner or a newer one: use an old runner. SDL and
+    # the C++ library are linked statically.
+    runs-on: ubuntu-22.04
+    steps:
+      - name: 'Checkout source'
+        uses: actions/checkout@v7
+      - name: 'Install SDL3'
+        uses: './.github/actions/setup-sdl3'
+        with:
+          sdl_version: ${{ env.SDL_VERSION }}
+          cmake_args: '-DSDL_SHARED=OFF -DSDL_STATIC=ON'
+          cache_suffix: '-static-ubuntu22'
+      - name: 'Install SDL3_image'
+        uses: './.github/actions/setup-sdl3_image'
+        with:
+          sdl_image_version: ${{ env.SDL_IMAGE_VERSION }}
+          # The sprites are PNG files, which are loaded without external libraries
+          cmake_args: >-
+            -DBUILD_SHARED_LIBS=OFF -DSDLIMAGE_VENDORED=OFF -DSDLIMAGE_STRICT=OFF
+            -DSDLIMAGE_PNG_LIBPNG=OFF -DSDLIMAGE_AVIF=OFF -DSDLIMAGE_TIF=OFF
+            -DSDLIMAGE_WEBP=OFF -DSDLIMAGE_JXL=OFF
+          cache_suffix: '-static-ubuntu22'
+      - name: 'Install SDL3_mixer'
+        uses: './.github/actions/setup-sdl3_mixer'
+        with:
+          sdl_mixer_version: ${{ env.SDL_MIXER_VERSION }}
+          # The sounds are WAV files: disable the other formats
+          cmake_args: >-
+            -DBUILD_SHARED_LIBS=OFF -DSDLMIXER_VENDORED=OFF -DSDLMIXER_OPUS=OFF
+            -DSDLMIXER_MOD=OFF -DSDLMIXER_MIDI=OFF -DSDLMIXER_GME=OFF -DSDLMIXER_MP3=OFF
+            -DSDLMIXER_FLAC=OFF -DSDLMIXER_VORBIS_STB=OFF -DSDLMIXER_VORBIS_VORBISFILE=OFF
+            -DSDLMIXER_WAVPACK=OFF
+          cache_suffix: '-static-ubuntu22'
+      - name: 'Configure and build'
+        run: |
+          cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/usr/local/sdl -G Ninja -S . -B build
+          cmake --build build --verbose
+          cd build
+          cpack -G TGZ --config CPackConfig.cmake
+
+      - name: 'Check that SDL and the C++ library are linked statically'
+        run: |
+          ldd build/cpp/retro-fred
+          if ldd build/cpp/retro-fred | grep -E 'libSDL|libstdc\+\+|libgcc'; then
+              echo "::error::The binary has dynamic dependencies that must be linked statically"
+              exit 1
+          fi
 
       - name: 'Archive binaries'
         uses: actions/upload-artifact@v7
@@ -525,7 +584,7 @@ jobs:
 
   release:
     runs-on: ubuntu-latest
-    needs: [unique_version, build_windows, build_linux, build_android, build_web, build_macos_xcode]
+    needs: [unique_version, build_windows, build_linux_static, build_android, build_web, build_macos_xcode]
     if: startsWith(github.ref, 'refs/tags/')
     steps:
       - name: 'Checkout source'
@@ -556,6 +615,7 @@ jobs:
         run: |
           version=${{ steps.check_version.outputs.version }}
           mkdir build/release
+          mv -i build/retro-fred-linux/Retro-Fred-$version-Linux.tar.gz build/release
           mv -i build/retro-fred-win/win64/Retro-Fred-$version-win64.zip build/release
           mv -i build/retro-fred-win/win32/Retro-Fred-$version-win32.zip build/release
           mv -i build/retro-fred-android/app-debug.apk build/release/Retro-Fred-$version-android-debug.apk
