@@ -376,6 +376,9 @@ jobs:
       # notarization key is defined (see the README). Otherwise the app is signed ad hoc.
       SIGN_MACOS: ${{ secrets.MACOS_CERTIFICATE != '' }}
       NOTARIZE_MACOS: ${{ secrets.NOTARY_API_KEY != '' }}
+    # The disk image is attached to a release only if it is signed and notarized
+    outputs:
+      notarized: ${{ secrets.MACOS_CERTIFICATE != '' && secrets.NOTARY_API_KEY != '' }}
     steps:
       - name: 'Checkout source'
         uses: actions/checkout@v7
@@ -522,7 +525,7 @@ jobs:
 
   release:
     runs-on: ubuntu-latest
-    needs: [unique_version, build_windows, build_linux, build_android]
+    needs: [unique_version, build_windows, build_linux, build_android, build_web, build_macos_xcode]
     if: startsWith(github.ref, 'refs/tags/')
     steps:
       - name: 'Checkout source'
@@ -548,12 +551,21 @@ jobs:
           no-print-matched-heading: true
 
       - name: Rename files for release
+        env:
+          MACOS_NOTARIZED: ${{ needs.build_macos_xcode.outputs.notarized }}
         run: |
           version=${{ steps.check_version.outputs.version }}
           mkdir build/release
           mv -i build/retro-fred-win/win64/Retro-Fred-$version-win64.zip build/release
           mv -i build/retro-fred-win/win32/Retro-Fred-$version-win32.zip build/release
           mv -i build/retro-fred-android/app-debug.apk build/release/Retro-Fred-$version-android-debug.apk
+          mv -i build/retro-fred-win-msix/Retro-Fred-$version-win64.msix build/release
+          mv -i build/retro-fred-web/Retro-Fred-$version-*.zip build/release/Retro-Fred-$version-web.zip
+          if [ "$MACOS_NOTARIZED" = true ]; then
+              mv -i build/retro-fred-macos-xcode/Retro-Fred-$version-macos-xcode.dmg build/release
+          else
+              echo "::warning title=No disk image::The macOS disk image is not signed and notarized: it is not attached to the release"
+          fi
 
       - name: Release
         uses: softprops/action-gh-release@v3

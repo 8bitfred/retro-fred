@@ -66,10 +66,6 @@
   bundles made with CMake or Xcode (the working directory is now the resources directory of
   the bundle, as the CMake bundles assumed).
 
-* Add a web version, built with Emscripten (see the README). The configuration and the
-  high scores are stored in the browser. The web build can be packed in a zip file with
-  CPack, and the GitHub workflow builds it.
-
 # 1.1.2
 
 * Add SDL hint to avoid detecting accelerometer devices as joysticks.
