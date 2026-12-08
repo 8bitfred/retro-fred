@@ -6,6 +6,9 @@
 class SdlPlatform : public Platform
 {
     sdl::App app;
+    // Directory that contains the sprites and sounds directories, with a trailing separator.
+    // Empty if the paths of the assets are used as they are (see findAssetsDir()).
+    std::string assets_dir;
 
 public:
     SdlPlatform();

@@ -15,13 +15,16 @@ public:
 class SdlAudioDevice : public AudioDevice
 {
     sdl::AudioDevice audio_device;
+    // Directory that contains the assets, with a trailing separator (or empty)
+    std::string assets_dir;
 
 public:
-    SdlAudioDevice() = default;
+    explicit SdlAudioDevice(std::string assets_dir) : assets_dir(std::move(assets_dir)) {}
 
     std::unique_ptr<Sound> loadSound(std::string const &path) override
     {
-        return std::make_unique<SdlSound>(audio_device.loadAudio(path.c_str()));
+        auto const full_path = assets_dir + path;
+        return std::make_unique<SdlSound>(audio_device.loadAudio(full_path.c_str()));
     }
     // loops is unused: nothing in this game ever plays a sound on a loop.
     int play(Sound const &sound, int /*loops*/) override

@@ -5,9 +5,8 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
-#ifdef SDL_PLATFORM_APPLE
-#include <unistd.h>
-#endif
+#include <algorithm>
+#include <vector>
 
 namespace
 {
@@ -26,19 +25,82 @@ namespace
     }
 }
 
-SdlPlatform::SdlPlatform()
+namespace
 {
-#ifdef SDL_PLATFORM_APPLE
-    // The game opens its sprites and sounds with paths relative to the working directory. An
-    // app bundle that is started from the Finder (or the Dock) starts in the root directory,
-    // and the assets are in the resources directory of the bundle: change to it. This applies
-    // to the bundles made by CMake (cpack) too, since the startup executable is the program
-    // itself, and not a script that changes to that directory.
-    if (access("sprites", F_OK) != 0)
+#if defined(__EMSCRIPTEN__) || defined(SDL_PLATFORM_ANDROID)
+    // The assets are not in the file system of the device: in the web version they are in
+    // the virtual file system created by Emscripten, and in Android they are in the APK,
+    // which SDL opens when it cannot find a relative path. In both cases the paths of the
+    // assets are used as they are.
+    std::string findAssetsDir()
+    {
+        return "";
+    }
+#else
+    // The assets are found by the game in the directories sprites and sounds of the assets
+    // directory. This file tells if a directory is the assets directory.
+    constexpr char const *marker_file = "sprites/splash_screen.png";
+
+    bool fileExists(std::string const &path)
+    {
+        SDL_PathInfo info;
+        return SDL_GetPathInfo(path.c_str(), &info) && info.type == SDL_PATHTYPE_FILE;
+    }
+
+    std::string withSeparator(std::string dir)
+    {
+        if (!dir.empty() && dir.back() != '/' && dir.back() != '\\')
+            dir += '/';
+        return dir;
+    }
+
+    // Find the directory that contains the assets, looking in these places in order:
+    //
+    // - The directory in the environment variable RETRO_FRED_ASSETS.
+    // - The directory of the executable. This is the base path of SDL, which is the
+    //   resources directory in the macOS and iOS bundles. The packages of the game (zip,
+    //   tarball, bundles, installers) have the assets there.
+    // - The parent directories of the directory of the executable: in the build directory
+    //   the executable is in the cpp directory (or in cpp/Release with Visual Studio) and
+    //   the assets are in the build directory.
+    // - The current directory.
+    //
+    // If they are not found, the paths of the assets are used as they are.
+    std::string findAssetsDir()
+    {
+        std::vector<std::string> candidates;
+        if (auto const env = SDL_getenv("RETRO_FRED_ASSETS"); env && *env)
+            candidates.push_back(withSeparator(env));
         if (auto const base_path = SDL_GetBasePath())
-            if (chdir(base_path) != 0)
-                SDL_Log("Cannot change to the directory %s", base_path);
+        {
+            std::string const base(base_path);
+            candidates.push_back(base);
+            candidates.push_back(base + "../");
+            candidates.push_back(base + "../../");
+        }
+        if (auto const cwd = SDL_GetCurrentDirectory())
+        {
+            candidates.push_back(withSeparator(cwd));
+            SDL_free(cwd);
+        }
+        // Do not repeat directories (the current directory is often the executable directory)
+        std::vector<std::string> unique_candidates;
+        for (auto &dir : candidates)
+            if (std::find(unique_candidates.begin(), unique_candidates.end(), dir) ==
+                unique_candidates.end())
+                unique_candidates.push_back(std::move(dir));
+        candidates = std::move(unique_candidates);
+        for (auto const &dir : candidates)
+            if (fileExists(dir + marker_file))
+                return dir;
+
+        return "";
+    }
 #endif
+}
+
+SdlPlatform::SdlPlatform() : assets_dir(findAssetsDir())
+{
 }
 
 std::uint32_t SdlPlatform::getTicks() const
@@ -76,19 +138,19 @@ std::unique_ptr<Renderer> SdlPlatform::createWindowAndRenderer(int width, int he
                                                                 WindowFlags flags)
 {
     auto [win, rend] = sdl::createWindowAndRenderer("", width, height, toSdlWindowFlags(flags));
-    return std::make_unique<SdlRenderer>(std::move(win), std::move(rend));
+    return std::make_unique<SdlRenderer>(std::move(win), std::move(rend), assets_dir);
 }
 
 std::unique_ptr<Renderer> SdlPlatform::createOffscreenRenderer(int width, int height)
 {
     sdl::SurfacePtr surface(SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA8888));
     sdl::RendererPtr renderer(SDL_CreateSoftwareRenderer(surface));
-    return std::make_unique<SdlRenderer>(std::move(surface), std::move(renderer));
+    return std::make_unique<SdlRenderer>(std::move(surface), std::move(renderer), assets_dir);
 }
 
 std::unique_ptr<AudioDevice> SdlPlatform::createAudioDevice()
 {
-    return std::make_unique<SdlAudioDevice>();
+    return std::make_unique<SdlAudioDevice>(assets_dir);
 }
 
 std::unique_ptr<EventSource> SdlPlatform::createEventSource(std::uint32_t ticks_per_frame)
