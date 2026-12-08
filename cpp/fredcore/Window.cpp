@@ -240,7 +240,7 @@ void Window::renderFrame(GameBase const &game, DisplayConfig const &display_cfg,
         high = {8, 160};
     }
 
-    char buf[3];
+    char buf[12]; // Large enough for any int
     std::snprintf(buf, sizeof(buf), "%02d", game.getBulletCount());
     tmgr.renderText(renderer, buf, stats.x + 3 * 8, stats.y, Color{0, 0, 0});
     std::snprintf(buf, sizeof(buf), "%02d", game.getLevel());
