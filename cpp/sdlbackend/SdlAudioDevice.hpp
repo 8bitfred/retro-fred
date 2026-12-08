@@ -24,7 +24,10 @@ public:
     std::unique_ptr<Sound> loadSound(std::string const &path) override
     {
         auto const full_path = assets_dir + path;
-        return std::make_unique<SdlSound>(audio_device.loadAudio(full_path.c_str()));
+        auto audio = audio_device.loadAudio(full_path.c_str());
+        if (!audio)
+            throw std::runtime_error("Cannot load " + full_path + ": " + SDL_GetError());
+        return std::make_unique<SdlSound>(std::move(audio));
     }
     // loops is unused: nothing in this game ever plays a sound on a loop.
     int play(Sound const &sound, int /*loops*/) override

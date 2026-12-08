@@ -6,6 +6,8 @@
 #include <emscripten.h>
 #endif
 #include <algorithm>
+#include <iostream>
+#include <stdexcept>
 #include <vector>
 
 namespace
@@ -65,7 +67,7 @@ namespace
     //   the assets are in the build directory.
     // - The current directory.
     //
-    // If they are not found, the paths of the assets are used as they are.
+    // Throws std::runtime_error with a message for the user if they are not found.
     std::string findAssetsDir()
     {
         std::vector<std::string> candidates;
@@ -94,13 +96,26 @@ namespace
             if (fileExists(dir + marker_file))
                 return dir;
 
-        return "";
+        std::string message = "Cannot find the game data (the sprites and sounds directories). "
+                              "These directories were searched:\n";
+        for (auto const &dir : candidates)
+            message += "\n    " + dir;
+        message += "\n\nReinstall the game, or set the environment variable "
+                   "RETRO_FRED_ASSETS to the directory that contains them.";
+        throw std::runtime_error(message);
     }
 #endif
 }
 
 SdlPlatform::SdlPlatform() : assets_dir(findAssetsDir())
 {
+}
+
+void SdlPlatform::showFatalError(std::string const &message)
+{
+    std::cerr << "Retro-Fred: " << message << std::endl;
+    if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Retro-Fred", message.c_str(), nullptr))
+        std::cerr << "Cannot show the message box: " << SDL_GetError() << std::endl;
 }
 
 std::uint32_t SdlPlatform::getTicks() const
