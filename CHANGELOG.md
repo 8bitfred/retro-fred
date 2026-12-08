@@ -1,3 +1,7 @@
+# 1.2.1
+
+* Maintenance release: no changes in the game.
+
 # 1.2.0
 
 * Find the sprites and sounds relative to the directory of the executable (and its parent

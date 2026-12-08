@@ -1,5 +1,6 @@
 # Mapping between version names and Android version codes
 # version   code    description
+1.2.1       25      Version 1.2.1
 1.2.0       24      Fit the scoreboard in full map mode on landscape
 1.2.0       23      Fix the full map mode level-ending screen and initial window size
 1.2.0       22      Safe area layout, pause in background
