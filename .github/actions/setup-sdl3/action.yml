@@ -4,6 +4,12 @@ inputs:
   sdl_version:
     description: 'SDL3 version to build'
     required: true
+  cmake_args:
+    description: 'Additional arguments to configure the build'
+    default: ''
+  cache_suffix:
+    description: 'Suffix of the cache key, to tell apart builds with different arguments or runners'
+    default: ''
 runs:
   using: 'composite'
   steps:
@@ -18,7 +24,7 @@ runs:
       with:
         path: |
           SDL3-${{ inputs.sdl_version }}-install.tar.gz
-        key: ${{ runner.os }}-${{ runner.arch }}-sdl3-${{ inputs.sdl_version }}-key1
+        key: ${{ runner.os }}-${{ runner.arch }}-sdl3-${{ inputs.sdl_version }}-key1${{ inputs.cache_suffix }}
 
     - if: ${{ steps.cache-sdl3.outputs.cache-hit != 'true' }}
       name: Download and build SDL3
@@ -30,7 +36,7 @@ runs:
         # directory by comparing the start of its path, and then fail to configure.
         cmake -S SDL3-${{ inputs.sdl_version }} -B build-SDL3-${{ inputs.sdl_version }} -G Ninja \
           -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local/sdl \
-          -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+          -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF ${{ inputs.cmake_args }}
         cmake --build build-SDL3-${{ inputs.sdl_version }}
         mkdir stage-SDL3
         DESTDIR=$(realpath stage-SDL3) cmake --install build-SDL3-${{ inputs.sdl_version }}
