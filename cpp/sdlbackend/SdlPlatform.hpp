@@ -11,7 +11,12 @@ class SdlPlatform : public Platform
     std::string assets_dir;
 
 public:
+    // Throws std::runtime_error if the assets cannot be found
     SdlPlatform();
+
+    // Report an error that ends the program to the user: with a message box if possible, and
+    // in the standard error stream
+    static void showFatalError(std::string const &message);
 
     std::uint32_t getTicks() const override;
     std::string getPrefPath(std::string const &org, std::string const &app) const override;

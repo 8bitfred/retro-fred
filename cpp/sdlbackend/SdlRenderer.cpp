@@ -27,6 +27,8 @@ std::unique_ptr<Texture> SdlRenderer::loadTexture(std::string const &path)
 {
     auto const full_path = assets_dir + path;
     sdl::TexturePtr texture(IMG_LoadTexture(renderer, full_path.c_str()));
+    if (!texture)
+        throw std::runtime_error("Cannot load " + full_path + ": " + SDL_GetError());
     // SDL3 defaults new textures to linear filtering (SDL2 defaulted to nearest-neighbor).
     // This is pixel art rendered at a large integer-ish scale: linear filtering blurs it and
     // bleeds adjacent sprite-sheet tiles into each other at their edges.
@@ -38,7 +40,10 @@ std::unique_ptr<Texture> SdlRenderer::loadTexture(std::string const &path)
 std::unique_ptr<Surface> SdlRenderer::loadSurface(std::string const &path)
 {
     auto const full_path = assets_dir + path;
-    return std::make_unique<SdlSurface>(sdl::SurfacePtr(IMG_Load(full_path.c_str())));
+    sdl::SurfacePtr surface(IMG_Load(full_path.c_str()));
+    if (!surface)
+        throw std::runtime_error("Cannot load " + full_path + ": " + SDL_GetError());
+    return std::make_unique<SdlSurface>(std::move(surface));
 }
 
 std::unique_ptr<Texture> SdlRenderer::createTargetTexture(int width, int height)
